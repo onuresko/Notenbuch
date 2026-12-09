@@ -366,6 +366,10 @@ function viewOverview(c){
   return `<div class="pagehead"><div><div class="crumb">${esc(c.name)} · ${esc(c.year||'')}</div><h1>Übersicht</h1></div><div class="row noprint">
    <button data-act="ovMode">${ui.ov==='avg'?'Zeugnisvorschlag zeigen':'Schnitt zeigen'}</button>
    <button data-act="exportCsv">Als Tabelle exportieren</button></div></div>
+  ${c.assessments.length?'':`<div class="card noprint" style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;background:var(--accent-weak);border-color:transparent">
+   <div class="padgrid" style="width:150px;gap:6px">${[1,2,3,4,5,6].map(g=>`<span class="gc g${g}" style="min-width:0;padding:6px 0;font-size:18px">${g}</span>`).join('')}</div>
+   <div style="flex:1;min-width:220px"><b style="font-size:17px">Noch keine Noten eingetragen</b><div class="hint">Lege eine Leistung an, z. B. „Diktat 1“. Danach erscheinen die farbigen Notentasten und du trägst die Noten Kind für Kind ein.</div></div>
+   <button class="primary" data-act="newAssessment" style="display:flex;align-items:center;gap:8px">${IC.plus}Erste Leistung anlegen</button></div>`}
   <div class="card"><p class="muted">${ui.ov==='avg'?'Gewichteter Schnitt je Fach.':'Gerundeter Vorschlag je Fach (bei x,5 zwei Möglichkeiten – du entscheidest).'} Klick auf einen Namen zeigt alle Noten des Kindes.</p>
   <div class="scroll"><table class="overview"><thead><tr><th class="name">Name</th>${c.subjects.map(s=>`<th class="num">${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${rows}${avgRow}</tbody></table></div></div>
   ${recent.length?`<div class="card"><h3>Zuletzt angelegte Leistungen</h3>${assessTable(c,recent)}</div>`:''}`;
@@ -652,16 +656,21 @@ const ACT={
     document.getElementById('preview').innerHTML=previewHtml(c,a);
   },
   impOpen:()=>{ui.view='import';render();window.scrollTo(0,0);},
-  impParse:()=>{const c=cls(),text=document.getElementById('imp-text').value;if(!text.trim()){toast('Erst eine Tabelle einfügen oder hochladen.');return;}ui.imp={text,...analyzeImport(text,c)};render();},
+  impParse:()=>{const c=cls(),text=document.getElementById('imp-text').value;if(!text.trim()){toast('Erst eine Tabelle einfügen oder hochladen.');return;}
+    const sh=ui.impSheets&&ui.impSheets.list[ui.impSheets.cur];const fromSheet=sh&&sh.text===text;if(!fromSheet)ui.impSheets=null;
+    ui.imp={text,...analyzeImport(text,c,fromSheet?sh.name:'')};render();},
   impUpload:()=>{const f=document.getElementById('impIn');f.value='';f.click();},
-  impReset:()=>{ui.imp=null;render();},
+  impReset:()=>{ui.imp=null;ui.impSheets=null;render();},
   impDo:()=>{
     const c=cls(),I=ui.imp;let na=0,ng=0;
     for(const col of I.cols){if(!col.use)continue;
       const a={id:uid(),subjectId:col.subjectId,areaId:col.areaId,title:col.title.trim()||'Leistung',date:col.date||today(),weight:col.weight??1,max:col.max||null,grades:{}};
       for(const r of I.rows){if(!r.sid)continue;const v=impCell(r.cells[col.j],a);if(v){a.grades[r.sid]=v;ng++;}}
       c.assessments.push(a);na++;}
-    save();ui.imp=null;ui.view='assessments';render();toast(`${na} ${na===1?'Leistung':'Leistungen'} mit ${ng} Noten angelegt.`);
+    save();const S=ui.impSheets;
+    if(S&&S.list.length>1){S.done[S.cur]=true;const nx=S.list.findIndex((x,i)=>!S.done[i]&&x.found);
+      if(nx>=0){S.cur=nx;ui.imp={text:S.list[nx].text,...analyzeImport(S.list[nx].text,c,S.list[nx].name)};render();window.scrollTo(0,0);toast(`${na} Leistungen mit ${ng} Noten angelegt. Weiter mit Blatt „${S.list[nx].name}“.`);return;}}
+    ui.imp=null;ui.impSheets=null;ui.view='assessments';render();toast(`${na} ${na===1?'Leistung':'Leistungen'} mit ${ng} Noten angelegt.`);
   },
   applyParsed:()=>{
     const c=cls(),a=curA();let n=0;
@@ -712,6 +721,7 @@ const CH={
     else if(f==='subjectId'){col.subjectId=t.value;col.areaId=subjById(c,t.value).areas[0].id;}
     else col[f]=t.value;
     render();},
+  impSheet:t=>{const c=cls(),S=ui.impSheets;S.cur=+t.value;const x=S.list[S.cur];ui.imp={text:x.text,...analyzeImport(x.text,c,x.name)};render();},
   impAllSub:t=>{if(!t.value)return;const c=cls(),sub=subjById(c,t.value);ui.imp.cols.forEach(col=>{col.subjectId=sub.id;col.areaId=sub.areas[0].id;});render();},
   impPick:t=>{ui.imp.rows[+t.dataset.r].sid=t.value;ui.imp.rows[+t.dataset.r].cands=null;render();},
   pickStudent:t=>{const c=cls(),a=curA();ui.parsed.entries[+t.dataset.i].sid=t.value;document.getElementById('preview').innerHTML=previewHtml(c,a);},
@@ -827,38 +837,50 @@ function impCell(v,a){
   if(a.max){if(/^\d+([.,]\d+)?$/.test(v)){const p=parseFloat(v.replace(',','.'));return p<=a.max?{p}:null;}return null;}
   return parseGradeStr(v);
 }
-function analyzeImport(text,c){
+const AVG=/^(ø|⌀|schnitt|durchschnitt|klassenschnitt|summe|mittelwert|gesamt|zeugnis|endnote|note gesamt)/i;
+function analyzeImport(text,c,sheetName){
   let rows=parseCsv(text).map(r=>r.map(x=>String(x??'').replace(/\s+/g,' ').trim())).filter(r=>r.some(Boolean));
   if(rows.every(r=>r.filter(Boolean).length<=1))rows=rows.map(r=>splitLooseLine(r.find(Boolean)||''));
   while(rows.length>1&&rows[0].filter(Boolean).length<=1&&!rows[0].some(isGradeCell))rows.shift();
-  if(!rows.length)return {rows:[],cols:[],orderMode:false};
+  if(!rows.length)return {rows:[],cols:[],orderMode:false,raw:[]};
+  const raw=rows.slice(0,6);
   const ncol=Math.max(...rows.map(r=>r.length)),body=rows.length>1?rows.slice(1):rows,stats=[];
   for(let j=0;j<ncol;j++){
-    const vals=body.map(r=>r[j]||'').filter(Boolean),g=vals.filter(isGradeCell),nums=vals.filter(v=>/^\d+$/.test(v)).map(Number);
-    const seq=nums.length>=3&&nums.length===vals.length&&nums.every((v,i)=>v===nums[0]+i);
-    stats.push({j,n:vals.length,grade:vals.length>0&&g.length>=Math.max(1,0.6*vals.length)&&!seq,seq,date:vals.filter(v=>/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(v)).length>vals.length/2});
+    const vals=body.map(r=>r[j]||'').filter(Boolean),g=vals.filter(isGradeCell),nums=vals.filter(v=>/^\d+([.,]\d+)?$/.test(v)).map(v=>parseFloat(v.replace(',','.')));
+    const ints=nums.filter(Number.isInteger);
+    const seq=ints.length>=3&&ints.length===vals.length&&ints.every((v,i)=>v===ints[0]+i);
+    const serial=nums.length>0&&nums.every(v=>v>1000);
+    stats.push({j,n:vals.length,grade:vals.length>0&&g.length>=Math.max(1,0.5*vals.length)&&!seq&&!serial,seq,date:serial||vals.filter(v=>/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(v)).length>vals.length/2});
   }
-  const r0=rows[0],gs=stats.filter(s=>s.grade);
-  const header=rows.length>1&&gs.length>0&&gs.every(s=>!isGradeCell(r0[s.j]||''));
-  const hdr=j=>header?(r0[j]||''):'';
-  const gradeCols=gs.filter(s=>!/^(nr|lfd|nummer|#|pos)/i.test(hdr(s.j))).map(s=>s.j);
-  const nameCols=stats.filter(s=>!gradeCols.includes(s.j)&&!s.seq&&!s.date&&s.n&&!/^(nr|lfd|nummer|#|geb)/i.test(hdr(s.j))).map(s=>s.j);
+  const gs=stats.filter(s=>s.grade);
+  const isHead=r=>!!r&&gs.length>0&&gs.every(s=>!isGradeCell(r[s.j]||''))&&gs.some(s=>r[s.j]);
+  let hrows=0;
+  if(rows.length>1&&gs.length&&gs.every(s=>!isGradeCell(rows[0][s.j]||'')))hrows=1;
+  if(hrows===1&&rows.length>2&&isHead(rows[1]))hrows=2;
+  const ff=r=>{let last='';return Array.from({length:ncol},(_,j)=>{if(r[j])last=r[j];return last;});};
+  const top=hrows?ff(rows[0]):[],low=hrows===2?rows[1]:null;
+  const hdr=j=>hrows===2?(low[j]||''):hrows?(rows[0][j]||''):'';
+  const group=j=>hrows===2?(top[j]||''):'';
+  const gradeCols=gs.filter(s=>!/^(nr|lfd|nummer|#|pos)/i.test(hdr(s.j))&&!/geburt|datum/i.test(hdr(s.j))).map(s=>s.j);
+  const nameCols=stats.filter(s=>!gradeCols.includes(s.j)&&!s.seq&&!s.date&&s.n&&!/^(nr|lfd|nummer|#|geb)/i.test(hdr(s.j)||(hrows?rows[0][s.j]:'')||'')).map(s=>s.j);
   const studs=sortedStudents(c),R=[];let k=0;
-  for(const r of rows.slice(header?1:0)){
+  for(const r of rows.slice(hrows)){
     const name=nameCols.map(j=>r[j]||'').filter(Boolean).join(' '),hasG=gradeCols.some(j=>r[j]);
     if(!name&&!hasG)continue;
+    if(name&&AVG.test(name))continue;
     let m={};
     if(!nameCols.length){m={sid:studs[k]?.id||''};k++;}else if(name)m=matchRowName(name,c);
     R.push({name,cells:r,sid:m.sid||'',cands:m.cands||null});
   }
-  const defSub=c.subjects.find(s=>s.id===ui.subjectFilter)||c.subjects[0];
+  const subOf=t=>{const x=nn(t);return x?c.subjects.find(s=>x.includes(nn(s.name).slice(0,4))||nn(s.name).includes(x.slice(0,4))&&x.length>=4):null;};
+  const defSub=subOf(sheetName||'')||c.subjects.find(s=>s.id===ui.subjectFilter)||c.subjects[0];
   const cols=gradeCols.map((j,i)=>{
     const vals=R.map(x=>x.cells[j]||'').filter(Boolean),nums=vals.filter(v=>/^\d+([.,]\d+)?$/.test(v)).map(v=>parseFloat(v.replace(',','.')));
-    const big=nums.some(v=>v>6),title=hdr(j)||`Leistung ${i+1}`;
-    const sub=c.subjects.find(s=>nn(title).includes(nn(s.name).slice(0,4)))||defSub;
-    return {j,use:true,title,subjectId:sub?.id,areaId:guessArea(sub,title),date:today(),weight:1,max:big?Math.max(...nums):null,maxGuess:big};
+    const big=nums.some(v=>v>6),title=[group(j)&&!subOf(group(j))&&!nn(hdr(j)).includes(nn(group(j)).slice(0,5))?group(j):'',hdr(j)].filter(Boolean).join(' ')||`Leistung ${i+1}`;
+    const sub=subOf(hdr(j))||subOf(group(j))||defSub;
+    return {j,use:!AVG.test(hdr(j)),title,subjectId:sub?.id,areaId:guessArea(sub,title),date:today(),weight:1,max:big?Math.max(...nums):null,maxGuess:big};
   });
-  return {rows:R,cols,orderMode:!nameCols.length};
+  return {rows:R,cols,orderMode:!nameCols.length,raw};
 }
 function viewImport(c){
   const I=ui.imp;
@@ -866,9 +888,14 @@ function viewImport(c){
   <p class="hint">Für Listen mit mehreren Leistungen nebeneinander: eine Zeile pro Kind, eine Spalte pro Leistung (z. B. Diktat 1, Diktat 2, Test). Lade eine Excel- oder CSV-Datei hoch, kopiere die Tabelle aus Excel/Numbers oder füge den Text aus einem Foto ein. Ohne Namensspalte werden die Zeilen in Listenreihenfolge zugeordnet.</p>
   <textarea id="imp-text" rows="6" placeholder="Name&#9;Diktat 1&#9;Test 2&#10;Ali Yılmaz&#9;2-&#9;3&#10;Clara Weber&#9;1&#9;2+">${esc(I?I.text:'')}</textarea>
   <div class="row" style="margin-top:8px"><button class="primary" data-act="impParse">Einlesen</button><button data-act="impUpload">Datei hochladen (.xlsx, .csv)</button>${I?'<button data-act="impReset">Leeren</button>':''}</div></div>`;
+  const S=ui.impSheets;
+  if(S&&S.list.length>1)h+=`<div class="card"><div class="row" style="align-items:center"><b>Tabellenblatt</b>
+    <select data-ch="impSheet">${S.list.map((x,i)=>`<option value="${i}" ${i===S.cur?'selected':''}>${esc(x.name)} – ${x.found?x.found+' Notenspalten, '+x.kids+' Kinder erkannt':'keine Noten erkannt'}${S.done[i]?' ✓ importiert':''}</option>`).join('')}</select>
+    <span class="hint">Die Datei „${esc(S.file)}“ hat ${S.list.length} Blätter. Importiere sie nacheinander – nach jedem Blatt geht es automatisch mit dem nächsten weiter.</span></div></div>`;
   if(!I)return h;
   if(!c.subjects.length)return h+emptyCard('Lege zuerst Fächer an.','subjects','Fächer anlegen');
-  if(!I.cols.length)return h+'<div class="card"><p class="err">Es wurden keine Notenspalten erkannt. Jede Zeile sollte einen Namen und danach Noten oder Punkte enthalten.</p></div>';
+  if(!I.cols.length)return h+`<div class="card"><p class="err">In diesem Blatt wurden keine Notenspalten erkannt. Jede Zeile sollte einen Namen und danach Noten oder Punkte enthalten.</p>
+    ${I.raw&&I.raw.length?`<p class="hint">So sieht der Anfang des Blatts für die App aus:</p><div class="scroll"><table>${I.raw.map(r=>`<tr>${r.slice(0,12).map(x=>`<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>`:''}</div>`;
   const used=I.cols.filter(x=>x.use);
   const cnt={};I.rows.forEach(r=>{if(r.sid)cnt[r.sid]=(cnt[r.sid]||0)+1;});
   let ok=0,bad=0;
@@ -901,11 +928,18 @@ function viewImport(c){
    <div class="row" style="margin-top:12px"><button class="primary" data-act="impDo" ${used.length&&ok?'':'disabled'}>${used.length} ${used.length===1?'Leistung':'Leistungen'} mit ${ok} Noten anlegen</button><button data-act="impReset">Abbrechen</button></div></div>`;
 }
 document.getElementById('impIn').addEventListener('change',async e=>{
-  const f=e.target.files[0];if(!f)return;
-  try{const buf=await f.arrayBuffer();
-    const text=f.name.toLowerCase().endsWith('.xlsx')?(await readXlsx(buf)).map(r=>r.join('\t')).join('\n'):decodeText(buf);
-    document.getElementById('imp-text').value=text;ACT.impParse();}
-  catch(err){console.error(err);toast('Die Datei konnte nicht gelesen werden (bitte .xlsx oder .csv).');}
+  const f=e.target.files[0];if(!f)return;const c=cls();
+  try{const buf=await f.arrayBuffer(),n=f.name.toLowerCase();
+    if(n.endsWith('.xls')||n.endsWith('.numbers'))throw new Error('Bitte in Excel/Numbers als .xlsx speichern bzw. exportieren');
+    if(n.endsWith('.xlsx')){
+      const all=(await readXlsxAll(buf)).filter(sh=>sh.rows.filter(r=>r.some(x=>String(x).trim())).length>1);
+      if(!all.length)throw new Error('Die Tabellenblätter sind leer');
+      const list=all.map(sh=>{const text=sh.rows.map(r=>r.join('\t')).join('\n'),A=analyzeImport(text,c,sh.name);return {name:sh.name,text,found:A.cols.length,kids:A.rows.filter(r=>r.sid).length};});
+      const cur=Math.max(0,list.findIndex(x=>x.found));
+      ui.impSheets={file:f.name,list,cur,done:{}};
+      ui.imp={text:list[cur].text,...analyzeImport(list[cur].text,c,list[cur].name)};render();
+    }else{document.getElementById('imp-text').value=decodeText(buf);ui.impSheets=null;ACT.impParse();}
+  }catch(err){console.error(err);toast('Datei konnte nicht gelesen werden: '+(err.message||err));}
 });
 
 /* ===================== Namenslisten importieren ===================== */
@@ -937,23 +971,37 @@ async function unzip(buf){
 }
 const xml=s=>new DOMParser().parseFromString(s,'application/xml');
 const tagText=(el,tag)=>[...el.getElementsByTagName(tag)].map(t=>t.textContent).join('');
-async function readXlsx(buf){
+async function readXlsxAll(buf){
   const get=await unzip(buf);
-  const ss=await get('xl/sharedStrings.xml'),strings=ss?[...xml(ss).getElementsByTagName('si')].map(si=>tagText(si,'t')):[];
-  let sheet=null;
-  const wb=await get('xl/workbook.xml'),rels=await get('xl/_rels/workbook.xml.rels');
-  if(wb&&rels){const s1=xml(wb).getElementsByTagName('sheet')[0],rid=s1&&(s1.getAttribute('r:id')||s1.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'));
-    const rel=[...xml(rels).getElementsByTagName('Relationship')].find(r=>r.getAttribute('Id')===rid);
-    if(rel){const t=rel.getAttribute('Target');sheet=await get(t.startsWith('/')?t.slice(1):'xl/'+t);}}
-  if(!sheet)sheet=await get('xl/worksheets/sheet1.xml');
-  if(!sheet)throw new Error('Keine Tabelle gefunden');
-  return [...xml(sheet).getElementsByTagName('row')].map(r=>{const row=[];
-    for(const c of r.getElementsByTagName('c')){const ref=c.getAttribute('r')||'',col=[...ref.replace(/\d/g,'')].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
-      const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];
-      const val=t==='s'?strings[+v?.textContent]??'':t==='inlineStr'?tagText(c,'t'):v?v.textContent:'';
-      row[col>=0?col:row.length]=val;}
-    return Array.from(row,x=>x??'');});
+  const ss=await get('xl/sharedStrings.xml'),strings=ss?[...xml(ss).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].filter(t=>!t.closest||!t.closest('rPh')).map(t=>t.textContent).join('')):[];
+  const wb=await get('xl/workbook.xml'),rels=await get('xl/_rels/workbook.xml.rels'),list=[];
+  if(wb&&rels){
+    const R=[...xml(rels).getElementsByTagName('Relationship')];
+    for(const sh of xml(wb).getElementsByTagName('sheet')){
+      const rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+      const rel=R.find(r=>r.getAttribute('Id')===rid);if(!rel)continue;
+      let t=rel.getAttribute('Target');t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');
+      list.push({name:sh.getAttribute('name')||'Blatt',path:t});
+    }
+  }
+  if(!list.length)list.push({name:'Blatt 1',path:'xl/worksheets/sheet1.xml'});
+  const out=[];
+  for(const L of list){
+    const x=await get(L.path);if(!x)continue;
+    const rows=[...xml(x).getElementsByTagName('row')].map(r=>{const row=[];
+      for(const c of r.getElementsByTagName('c')){
+        const ref=c.getAttribute('r')||'',col=[...ref.replace(/\d/g,'')].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+        const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];
+        let val=t==='s'?strings[+v?.textContent]??'':t==='inlineStr'?tagText(c,'t'):v?v.textContent:'';
+        if((!t||t==='n')&&/^-?\d+(\.\d+)?(e-?\d+)?$/i.test(val)){const n=parseFloat(val);val=String(Math.round(n*100)/100);}
+        row[col>=0?col:row.length]=val;}
+      return Array.from(row,x=>x??'');});
+    out.push({name:L.name,rows});
+  }
+  if(!out.length)throw new Error('In der Datei wurde keine Tabelle gefunden');
+  return out;
 }
+async function readXlsx(buf){const all=await readXlsxAll(buf);return (all.find(s=>s.rows.filter(r=>r.some(x=>String(x).trim())).length>1)||all[0]).rows;}
 async function readDocx(buf){
   const get=await unzip(buf),doc=await get('word/document.xml');if(!doc)throw new Error('Kein Word-Dokument');
   const body=xml(doc).getElementsByTagName('w:body')[0],rows=[];
