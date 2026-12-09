@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Notenbuch</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#2563eb">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#f5f6fa;--card:#fff;--text:#1f2937;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--accent-weak:#eaf0ff;--danger:#dc2626;--warn-bg:#fff7ed;--warn-line:#fed7aa;
+--g1:#d1fae5;--g2:#e7f7c8;--g3:#fdf6c3;--g4:#ffe5c7;--g5:#fed4d4;--g6:#fbb6b6;}
+@media (prefers-color-scheme:dark){:root{--bg:#111318;--card:#1a1d25;--text:#e5e7eb;--muted:#9ca3af;--line:#2c303b;--accent:#5b8def;--accent-weak:#1d2840;--warn-bg:#33240f;--warn-line:#6b4a1a;
+--g1:#14532d;--g2:#3f5a16;--g3:#6b5512;--g4:#7c3b12;--g5:#7f1d1d;--g6:#991b1b;}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--text)}
+header{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:14px;padding:10px 20px;max-width:1280px;margin:0 auto;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:700;font-size:18px}
+.logo{width:28px;height:28px;border-radius:7px;background:var(--accent);color:#fff;display:grid;place-items:center;font-size:16px}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{border:none;background:transparent;padding:7px 12px;border-radius:8px;color:var(--muted)}
+nav button.active{background:var(--accent-weak);color:var(--accent);font-weight:600}
+main{max-width:1280px;margin:0 auto;padding:20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+h2{margin:0 0 10px;font-size:20px}h3{margin:0 0 10px;font-size:16px}
+p{margin:6px 0 10px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--text);border-radius:8px;padding:6px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.danger{color:var(--danger)}
+button.small{padding:3px 8px;font-size:13px}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:var(--accent)}
+textarea{width:100%;resize:vertical}
+label{font-size:13px;color:var(--muted)}
+label input,label select{margin-top:3px;font-size:15px}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font-weight:600;color:var(--muted);font-size:13px;white-space:nowrap}
+.num{text-align:center}
+.gc{border-radius:6px;padding:2px 7px;display:inline-block;min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.g1{background:var(--g1)}.g2{background:var(--g2)}.g3{background:var(--g3)}.g4{background:var(--g4)}.g5{background:var(--g5)}.g6{background:var(--g6)}
+.muted{color:var(--muted)}.err{color:var(--danger)}
+.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.between{justify-content:space-between;align-items:center}
+.grid2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:16px}
+@media (max-width:900px){.grid2{grid-template-columns:1fr}}
+.banner{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:10px;padding:10px 14px;margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 16px;border-radius:10px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50}
+#toast.show{opacity:1}
+input.bad{border-color:var(--danger);background:var(--g5)}
+.gradeinput{width:84px;text-align:center}
+.scroll{overflow-x:auto}
+table.overview td.name,table.overview th.name{position:sticky;left:0;background:var(--card);white-space:nowrap}
+tr.sum td{border-top:2px solid var(--line);font-weight:600}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--accent-weak)}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+table.sub{table-layout:fixed}
+.chip{display:inline-block;border-radius:6px;padding:1px 6px;margin:1px 2px;font-size:13px;border:1px solid var(--line)}
+.bars{display:flex;gap:10px;align-items:flex-end;margin-top:8px}
+.bars .b{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px;width:36px}
+.bars .f{width:100%;border-radius:5px 5px 0 0;min-height:2px}
+.preview{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.stat{font-size:28px;font-weight:700}
+.hint{font-size:13px;color:var(--muted)}
+kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px;background:var(--bg)}
+@media print{header,.noprint{display:none!important}body{background:#fff;color:#000}.card{border:none;padding:0 0 12px}main{padding:0}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toast"></div>
+<input type="file" id="fileIn" accept=".json,application/json" hidden>
+<script>
+'use strict';
+/* ===================== Grundlagen ===================== */
+const KEY='notenbuch.v1';
+const uid=()=>Math.random().toString(36).slice(2,9)+Date.now().toString(36).slice(-5);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nn=s=>String(s||'').toLowerCase().replace(/ß/g,'ss').replace(/ı/g,'i').normalize('NFD').replace(/[̀-ͯ]/g,'').trim();
+const today=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10);};
+const fmt=(v,d=2)=>v==null?'–':v.toFixed(d).replace('.',',');
+const fmtNum=v=>String(v).replace('.',',');
+const fmtDate=iso=>{if(!iso)return '';const [y,m,d]=iso.split('-');return `${d}.${m}.${y}`;};
+const mean=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+const gradeClass=v=>v==null?'':'g'+Math.min(6,Math.max(1,Math.round(v)));
+function schoolYear(){const d=new Date(),y=d.getFullYear();return d.getMonth()>=7?`${y}/${String(y+1).slice(2)}`:`${y-1}/${String(y).slice(2)}`;}
+function toast(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('show'),2600);}
+
+const DEFAULT_KEY=[{g:1,min:95},{g:2,min:80},{g:3,min:65},{g:4,min:50},{g:5,min:25},{g:6,min:0}];
+function defaultSubjects(){
+  const S=(name,areas)=>({id:uid(),name,areas:areas.map(([n,w])=>({id:uid(),name:n,weight:w}))});
+  return [
+    S('Deutsch',[['Sprechen und Zuhören',1],['Texte schreiben',1],['Rechtschreibung',1],['Lesen',1],['Sprache untersuchen',1]]),
+    S('Mathematik',[['Klassenarbeiten',2],['Tests',1],['Mündlich',1]]),
+    S('Sachunterricht',[['Schriftlich',1],['Mündlich',1]]),
+    S('Englisch',[['Schriftlich',1],['Mündlich',1]]),
+    S('Sport',[['Praxis',1]]),
+    S('Musik',[['Schriftlich',1],['Praktisch/Mündlich',1]]),
+    S('Kunst/Werken',[['Arbeiten',1]])
+  ];
+}
+function emptyDb(){return {version:1,settings:{tendenz:0.25,key:DEFAULT_KEY.map(x=>({...x}))},classes:[],currentClassId:null,lastBackup:null,lastChange:null};}
+function migrate(d){const e=emptyDb();d.settings={...e.settings,...(d.settings||{})};d.classes=(d.classes||[]).map(c=>({students:[],subjects:[],assessments:[],...c}));return d;}
+function load(){try{const r=localStorage.getItem(KEY);if(r)return migrate(JSON.parse(r));}catch(e){console.error(e);}return emptyDb();}
+function save(touch=true){if(touch)db.lastChange=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){toast('Speichern fehlgeschlagen! Bitte Backup erstellen.');console.error(e);}}
+let db=load();
+const ui={view:'overview',subjectFilter:'',assessmentId:null,studentId:null,newA:false,parsed:null,ov:'avg'};
+
+const cls=()=>db.classes.find(c=>c.id===db.currentClassId)||db.classes[0]||null;
+const studentName=s=>s?`${s.first} ${s.last}`.trim():'?';
+const sortedStudents=c=>[...c.students].sort((a,b)=>(a.last||a.first).localeCompare(b.last||b.first,'de')||a.first.localeCompare(b.first,'de'));
+const subjById=(c,id)=>c.subjects.find(s=>s.id===id);
+const areaById=(sub,id)=>sub?sub.areas.find(a=>a.id===id):null;
+const curA=()=>{const c=cls();return c?c.assessments.find(a=>a.id===ui.assessmentId):null;};
+
+/* ===================== Noten ===================== */
+const GW={eins:1,einer:1,zwei:2,drei:3,vier:4,funf:5,fuenf:5,sechs:6};
+function parseGradeStr(str){
+  let s=nn(str).replace(/[–−]/g,'-').replace(/\bplus\b/g,'+').replace(/\bminus\b/g,'-').replace(/\bbis\b/g,'-')
+    .replace(/\b(eins|einer|zwei|drei|vier|funf|fuenf|sechs)\b/g,w=>GW[w]).replace(/^note\s*/,'').replace(/\s+/g,'').replace(',','.');
+  let m=s.match(/^([1-6])([+-]?)$/);
+  if(m){const g=+m[1];let mod=m[2]==='+'?-1:m[2]==='-'?1:0;if(g===1&&mod<0)mod=0;if(g===6&&mod>0)mod=0;return {g,mod,label:g+(mod<0?'+':mod>0?'-':'')};}
+  m=s.match(/^([1-5])[-/]([2-6])$/);
+  if(m&&+m[2]===+m[1]+1)return {v:+m[1]+0.5,label:m[1]+'-'+m[2]};
+  m=s.match(/^([1-6])\.(\d{1,2})$/);
+  if(m){const v=parseFloat(m[1]+'.'+m[2]);if(v<=6)return {v,label:m[1]+','+m[2]};}
+  return null;
+}
+function gradeFromPoints(p,max){const pct=p/max*100;for(const r of [...db.settings.key].sort((a,b)=>a.g-b.g)){if(pct>=r.min-1e-9)return r.g;}return 6;}
+const hasValue=e=>!!e&&(e.absent||e.p!=null||e.v!=null||e.g!=null);
+function entryValue(a,e){
+  if(!e||e.absent)return null;
+  if(e.p!=null&&a.max)return gradeFromPoints(e.p,a.max);
+  if(e.v!=null)return e.v;
+  if(e.g!=null)return e.g+(e.mod||0)*db.settings.tendenz;
+  return null;
+}
+function entryLabel(a,e){
+  if(!hasValue(e))return '';
+  if(e.absent)return 'fehlt';
+  if(e.p!=null&&a.max)return `${fmtNum(e.p)} P. → ${gradeFromPoints(e.p,a.max)}`;
+  return e.label;
+}
+function inputText(a,e){if(!hasValue(e))return '';if(e.absent)return 'f';if(e.p!=null&&a.max)return fmtNum(e.p);return e.label||'';}
+function parseEntryInput(raw,a){
+  const s=nn(raw);
+  if(/^(f|fehlt|k|krank|abw|abwesend|e|entsch|entschuldigt)$/.test(s))return {absent:true};
+  if(a.max){if(/^\d+([.,]\d+)?$/.test(s)){const p=parseFloat(s.replace(',','.'));if(p<=a.max)return {p};}return null;}
+  return parseGradeStr(raw);
+}
+function suggest(avg){
+  if(avg==null)return '';
+  const f=Math.floor(avg),r=avg-f;
+  if(Math.abs(r-0.5)<0.05&&f<6)return `${f}/${f+1}`;
+  return String(Math.min(6,Math.max(1,Math.round(avg))));
+}
+function studentSubject(c,sid,sub){
+  const areas=sub.areas.map(ar=>{
+    let sw=0,sv=0,items=[];
+    for(const a of c.assessments){
+      if(a.subjectId!==sub.id||a.areaId!==ar.id)continue;
+      const e=a.grades[sid];if(hasValue(e))items.push({a,e});
+      const v=entryValue(a,e);
+      if(v!=null){const w=a.weight??1;sv+=v*w;sw+=w;}
+    }
+    return {area:ar,avg:sw?sv/sw:null,items};
+  });
+  let tw=0,tv=0;
+  for(const x of areas)if(x.avg!=null&&x.area.weight>0){tw+=x.area.weight;tv+=x.avg*x.area.weight;}
+  return {avg:tw?tv/tw:null,areas};
+}
+function cell(v,mode){
+  if(v==null)return '<span class="muted">–</span>';
+  return `<span class="gc ${gradeClass(v)}">${mode==='sug'?suggest(v):fmt(v)}</span>`;
+}
+
+/* ===================== Diktat / Text-Erkennung ===================== */
+const NUMWORDS={null:0,eins:1,ein:1,zwei:2,drei:3,vier:4,funf:5,fuenf:5,sechs:6,sieben:7,acht:8,neun:9,zehn:10,elf:11,zwolf:12,zwoelf:12,dreizehn:13,vierzehn:14,funfzehn:15,fuenfzehn:15,sechzehn:16,siebzehn:17,achtzehn:18,neunzehn:19,zwanzig:20,dreissig:30,vierzig:40,funfzig:50,fuenfzig:50};
+const FILLER=new Set(['hat','hatte','bekommt','bekam','kriegt','erhalt','erhaelt','eine','einen','ein','die','der','das','note','ist','mit','und','von','=','also','genau','noch','gibt','eine','schreibt','geschrieben']);
+const RESERVED=new Set([...FILLER,...Object.keys(NUMWORDS),...Object.keys(GW),'plus','minus','punkte','punkt','fehlt','fehlte','krank','abwesend','entschuldigt','gefehlt','bis']);
+function lev(a,b){if(a===b)return 0;const m=a.length,n=b.length;if(Math.abs(m-n)>2)return 9;let prev=Array.from({length:n+1},(_,j)=>j);for(let i=1;i<=m;i++){const cur=[i];for(let j=1;j<=n;j++)cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1));prev=cur;}return prev[n];}
+function nameKeys(s){const f=nn(s.first),l=nn(s.last),f1=f.split(' ')[0];return [...new Set([f,f1,l,l&&`${f} ${l}`,l&&`${f1} ${l}`].filter(Boolean))];}
+function matchName(nt,i,studs){
+  for(const len of [3,2,1]){
+    const parts=nt.slice(i,i+len);
+    if(parts.length<len||parts.includes(','))continue;
+    const ph=parts.join(' ');
+    if(len===1&&(RESERVED.has(ph)||/^[\d+\-]/.test(ph)))return null;
+    const hits=studs.filter(x=>x.keys.includes(ph));
+    if(hits.length===1)return {sid:hits[0].s.id,len};
+    if(hits.length>1){
+      const nx=(nt[i+len]||'').replace(/\./g,'');
+      if(nx&&nx!==','){const h2=hits.filter(x=>{const l=nn(x.s.last);return l&&(l===nx||(nx.length===1&&l.startsWith(nx)));});if(h2.length===1)return {sid:h2[0].s.id,len:len+1};}
+      return {cands:hits.map(x=>x.s.id),len};
+    }
+  }
+  const t=nt[i];
+  if(!t||t===','||t.length<3||/\d/.test(t))return null;
+  let best=[],bd=99;
+  for(const x of studs)for(const k of x.keys){
+    if(k.includes(' ')||k.length<4)continue;
+    const d=lev(t,k),lim=k.length>=7?2:1;
+    if(d<=lim){if(d<bd){bd=d;best=[x.s.id];}else if(d===bd&&!best.includes(x.s.id))best.push(x.s.id);}
+  }
+  if(best.length===1)return {sid:best[0],len:1,fuzzy:true};
+  if(best.length>1)return {cands:best,len:1,fuzzy:true};
+  return null;
+}
+function parseSpoken(raw,a){
+  let t=raw.map(nn).filter(x=>x&&x!==',');
+  if(!t.length)return null;
+  if(t.some(x=>/^(fehlt|fehlte|gefehlt|krank|abwesend|entschuldigt)$/.test(x)))return {absent:true};
+  const noteFlag=t.includes('note');
+  t=t.filter(x=>!FILLER.has(x));
+  const pointsFlag=t.some(x=>/^(punkte?|p)$/.test(x));
+  if((a.max&&!noteFlag)||pointsFlag){
+    if(!a.max)return null;
+    let p=null;
+    for(const x of t){if(/^\d+(\.\d+)?$/.test(x)){p=parseFloat(x);break;}if(NUMWORDS[x]!=null){p=NUMWORDS[x];break;}}
+    if(p==null||p>a.max)return null;
+    return {p};
+  }
+  const s=t.filter(x=>!/^(punkte?|p)$/.test(x)).join(' ');
+  const g=parseGradeStr(s);
+  if(!g)return null;
+  return g;
+}
+function parseDictation(text,c,a){
+  const clean=text.replace(/(\d),(\d)/g,'$1.$2').replace(/[;:\n\r!?()"„“”]+|,|\.(?!\d)/g,' , ').replace(/(\d)\s+([+\-–−])(?=\s|$)/g,'$1$2');
+  const toks=clean.split(/\s+/).filter(Boolean);
+  const nt=toks.map(t=>t===','?',':nn(t));
+  const studs=c.students.map(s=>({s,keys:nameKeys(s)}));
+  const entries=[],unknown=[];let cur=null;
+  for(let i=0;i<toks.length;){
+    if(nt[i]===','){i++;continue;}
+    const m=matchName(nt,i,studs);
+    if(m){
+      if(m.sid&&cur&&cur.sid===m.sid&&!cur.raw.length){i+=m.len;continue;}
+      cur={sid:m.sid||'',cands:m.cands||null,fuzzy:!!m.fuzzy,heard:toks.slice(i,i+m.len).join(' '),raw:[]};
+      entries.push(cur);i+=m.len;continue;
+    }
+    if(cur)cur.raw.push(toks[i]);else unknown.push(toks[i]);
+    i++;
+  }
+  for(const e of entries){e.text=e.raw.join(' ');e.val=parseSpoken(e.raw,a);}
+  return {entries,unknown};
+}
+
+/* ===================== Ansichten ===================== */
+function render(){
+  const c=cls();
+  let body;
+  if(!c&&ui.view!=='newclass')body=viewWelcome(true);
+  else switch(ui.view){
+    case 'assessments':body=viewAssessments(c);break;
+    case 'assessment':body=viewAssessment(c);break;
+    case 'students':body=viewStudents(c);break;
+    case 'student':body=viewStudent(c);break;
+    case 'subjects':body=viewSubjects(c);break;
+    case 'settings':body=viewSettings(c);break;
+    case 'newclass':body=viewWelcome(false);break;
+    default:body=viewOverview(c);
+  }
+  document.getElementById('app').innerHTML=header(c)+`<main>${backupBanner()}${body}</main>`;
+  if(ui.focus){const el=document.querySelector(ui.focus);if(el){el.focus();if(el.select)el.select();}ui.focus=null;}
+}
+function header(c){
+  const tabs=[['overview','Übersicht'],['assessments','Leistungen'],['students','Schüler'],['subjects','Fächer'],['settings','Daten & Einstellungen']];
+  const active=ui.view==='assessment'?'assessments':ui.view==='student'?'students':ui.view==='newclass'?'settings':ui.view;
+  return `<header><div class="bar"><span class="brand"><span class="logo">N</span>Notenbuch</span>
+  ${db.classes.length?`<select data-ch="switchClass" aria-label="Klasse">${db.classes.map(k=>`<option value="${k.id}" ${c&&k.id===c.id?'selected':''}>${esc(k.name)}${k.year?' · '+esc(k.year):''}</option>`).join('')}</select>`:''}
+  ${c?`<nav>${tabs.map(([v,l])=>`<button class="${active===v?'active':''}" data-act="go" data-v="${v}">${l}</button>`).join('')}</nav>`:''}
+  </div></header>`;
+}
+function backupBanner(){
+  if(!db.classes.some(c=>c.assessments.some(a=>Object.values(a.grades).some(hasValue))))return '';
+  const lb=db.lastBackup?new Date(db.lastBackup):null;
+  if(lb&&db.lastChange&&new Date(db.lastChange)<=lb)return '';
+  const days=lb?Math.floor((Date.now()-lb)/864e5):null;
+  if(lb&&days<7)return '';
+  return `<div class="banner noprint"><span>${lb?`Letztes Backup vor ${days} Tagen.`:'Noch kein Backup gespeichert.'} Die Noten liegen nur auf diesem Gerät.</span><button data-act="exportBackup">Jetzt sichern</button></div>`;
+}
+function emptyCard(msg,view,btn){return `<div class="card"><p>${msg}</p><button class="primary" data-act="go" data-v="${view}">${btn}</button></div>`;}
+
+function viewWelcome(first){
+  return `<div class="card" style="max-width:760px">
+  <h2>${first?'Willkommen im Notenbuch':'Neue Klasse anlegen'}</h2>
+  ${first?'<p class="muted">Alle Daten bleiben nur auf diesem Gerät, nichts wird ins Internet übertragen. Lege eine Klasse an oder probiere es zuerst mit Beispieldaten aus.</p>':''}
+  <div class="row"><label>Klasse<br><input id="nc-name" placeholder="z. B. 4a"></label><label>Schuljahr<br><input id="nc-year" value="${schoolYear()}" style="width:110px"></label></div>
+  <label style="display:block;margin-top:12px">Schülerinnen und Schüler – eine Zeile pro Kind, „Vorname Nachname“ oder „Nachname, Vorname“<br><textarea id="nc-students" rows="9" placeholder="Ali Yılmaz&#10;Clara Weber&#10;…"></textarea></label>
+  <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="nc-std" checked style="margin:0"> Standardfächer Klasse 3/4 mit Bereichen anlegen (alles später änderbar)</label>
+  <div class="row" style="margin-top:14px"><button class="primary" data-act="createClass">Klasse anlegen</button>
+  ${first?'<button data-act="demo">Mit Beispieldaten ausprobieren</button><button data-act="importBackup">Backup laden</button>':'<button data-act="go" data-v="settings">Abbrechen</button>'}</div></div>`;
+}
+
+function viewOverview(c){
+  const studs=sortedStudents(c);
+  if(!studs.length)return emptyCard('Diese Klasse hat noch keine Schülerinnen und Schüler.','students','Schüler hinzufügen');
+  if(!c.subjects.length)return emptyCard('Es sind noch keine Fächer angelegt.','subjects','Fächer anlegen');
+  const res=studs.map(s=>c.subjects.map(sub=>studentSubject(c,s.id,sub).avg));
+  const rows=studs.map((s,i)=>`<tr><td class="name"><a href="#" data-act="openStudent" data-id="${s.id}">${esc(studentName(s))}</a></td>${res[i].map(v=>`<td class="num">${cell(v,ui.ov)}</td>`).join('')}</tr>`).join('');
+  const avgRow=`<tr class="sum"><td class="name">Klassenschnitt</td>${c.subjects.map((s,j)=>{const vals=res.map(r=>r[j]).filter(v=>v!=null);return `<td class="num">${vals.length?cell(mean(vals)):'<span class="muted">–</span>'}</td>`;}).join('')}</tr>`;
+  const recent=[...c.assessments].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,6);
+  return `<div class="card"><div class="row between"><h2>Übersicht ${esc(c.name)}</h2><div class="row">
+   <button data-act="ovMode">${ui.ov==='avg'?'Zeugnisvorschlag zeigen':'Schnitt zeigen'}</button>
+   <button data-act="exportCsv">Als Tabelle exportieren</button>
+   <button class="primary" data-act="newAssessment">+ Neue Leistung</button></div></div>
+  <p class="muted">${ui.ov==='avg'?'Gewichteter Schnitt je Fach.':'Gerundeter Vorschlag je Fach (bei x,5 zwei Möglichkeiten – du entscheidest).'} Klick auf einen Namen zeigt alle Noten des Kindes.</p>
+  <div class="scroll"><table class="overview"><thead><tr><th class="name">Name</th>${c.subjects.map(s=>`<th class="num">${esc(s.name)}</th>`).join('')}</tr></thead><tbody>${rows}${avgRow}</tbody></table></div></div>
+  ${recent.length?`<div class="card"><h3>Zuletzt angelegte Leistungen</h3>${assessTable(c,recent)}</div>`:''}`;
+}
+function assessTable(c,list){
+  const studs=c.students;
+  return `<div class="scroll"><table><thead><tr><th>Datum</th><th>Fach</th><th>Bereich</th><th>Titel</th><th class="num">Gewicht</th><th class="num">Erfasst</th><th class="num">Ø</th></tr></thead><tbody>
+  ${list.map(a=>{const sub=subjById(c,a.subjectId),ar=areaById(sub,a.areaId);const vals=studs.map(s=>entryValue(a,a.grades[s.id])).filter(v=>v!=null);const n=studs.filter(s=>hasValue(a.grades[s.id])).length;
+   return `<tr class="click" data-act="openAssessment" data-id="${a.id}"><td>${fmtDate(a.date)}</td><td>${esc(sub?.name)}</td><td>${esc(ar?.name)}</td><td>${esc(a.title)}${a.max?` <span class="muted">(${fmtNum(a.max)} P.)</span>`:''}</td><td class="num">${fmtNum(a.weight??1)}</td><td class="num">${n}/${studs.length}</td><td class="num">${vals.length?cell(mean(vals)):'–'}</td></tr>`;}).join('')}
+  </tbody></table></div>`;
+}
+
+function subjectOptions(c,sel){return c.subjects.map(s=>`<option value="${s.id}" ${s.id===sel?'selected':''}>${esc(s.name)}</option>`).join('');}
+function areaOptions(sub,sel){return (sub?sub.areas:[]).map(ar=>`<option value="${ar.id}" ${ar.id===sel?'selected':''}>${esc(ar.name)}</option>`).join('');}
+function newAForm(c){
+  if(!c.subjects.length)return emptyCard('Lege zuerst Fächer an.','subjects','Fächer anlegen');
+  const sid=ui.subjectFilter||c.subjects[0].id,sub=subjById(c,sid);
+  return `<div class="card"><h3>Neue Leistung</h3><div class="row">
+  <label>Fach<br><select id="na-sub" data-ch="naSub">${subjectOptions(c,sid)}</select></label>
+  <label>Bereich<br><select id="na-area">${areaOptions(sub)}</select></label>
+  <label>Titel<br><input id="na-title" placeholder="z. B. Klassenarbeit 2" size="22"></label>
+  <label>Datum<br><input id="na-date" type="date" value="${today()}"></label>
+  <label>Gewicht<br><input id="na-weight" type="number" step="0.5" min="0" value="1" style="width:80px"></label>
+  <label>Max. Punkte (optional)<br><input id="na-max" type="number" step="0.5" min="0" style="width:120px" placeholder="nur Noten"></label>
+  </div><p class="hint">Mit Punktzahl rechnet das Programm über deinen Notenschlüssel automatisch in Noten um. Ohne Punktzahl trägst du Noten direkt ein.</p>
+  <div class="row"><button class="primary" data-act="createAssessment">Anlegen und Noten eintragen</button><button data-act="cancelNewA">Abbrechen</button></div></div>`;
+}
+function viewAssessments(c){
+  const list=c.assessments.filter(a=>!ui.subjectFilter||a.subjectId===ui.subjectFilter).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  return `${ui.newA?newAForm(c):''}<div class="card"><div class="row between"><h2>Leistungen</h2><div class="row">
+   <select data-ch="filterSub"><option value="">Alle Fächer</option>${subjectOptions(c,ui.subjectFilter)}</select>
+   ${ui.newA?'':'<button class="primary" data-act="newAssessment">+ Neue Leistung</button>'}</div></div>
+   ${list.length?assessTable(c,list):'<p class="muted">Noch keine Leistungen angelegt.</p>'}</div>`;
+}
+
+function resCell(a,e){
+  if(!hasValue(e))return '';
+  if(e.absent)return '<span class="muted">fehlt</span>';
+  const v=entryValue(a,e);
+  return a.max?`<span class="gc ${gradeClass(v)}">${v}</span>`:`<span class="gc ${gradeClass(v)}">${fmt(v)}</span>`;
+}
+function statsHtml(c,a){
+  const studs=c.students,vals=studs.map(s=>entryValue(a,a.grades[s.id])).filter(v=>v!=null);
+  const absent=studs.filter(s=>a.grades[s.id]?.absent).length,n=studs.filter(s=>hasValue(a.grades[s.id])).length;
+  const cnt=[0,0,0,0,0,0];vals.forEach(v=>cnt[Math.min(6,Math.max(1,Math.round(v)))-1]++);
+  const mx=Math.max(1,...cnt);
+  return `<div class="row between"><div><div class="hint">Durchschnitt</div><div class="stat">${vals.length?fmt(mean(vals)):'–'}</div></div>
+  <div><div class="hint">Erfasst</div><div class="stat">${n}/${studs.length}</div></div>${absent?`<div><div class="hint">Gefehlt</div><div class="stat">${absent}</div></div>`:''}</div>
+  <div class="hint" style="margin-top:8px">Notenspiegel</div><div class="bars">${cnt.map((k,i)=>`<div class="b"><span>${k}</span><div class="f g${i+1}" style="height:${Math.round(k/mx*70)+2}px"></div><b>${i+1}</b></div>`).join('')}</div>`;
+}
+function previewHtml(c,a){
+  const P=ui.parsed;if(!P||P.aid!==a.id)return '';
+  const okN=P.entries.filter(e=>e.sid&&e.val).length;
+  const rows=P.entries.map((e,i)=>{
+    const s=c.students.find(x=>x.id===e.sid);
+    const nameCell=e.cands?`<select data-ch="pickStudent" data-i="${i}"><option value="">– Wer ist gemeint? –</option>${e.cands.map(id=>`<option value="${id}" ${e.sid===id?'selected':''}>${esc(studentName(c.students.find(x=>x.id===id)))}</option>`).join('')}</select>`:esc(studentName(s));
+    const valCell=e.val?(e.val.absent?'fehlt':e.val.p!=null?`${fmtNum(e.val.p)} P. → ${gradeFromPoints(e.val.p,a.max)}`:esc(e.val.label)):'<span class="err">nicht erkannt</span>';
+    const over=s&&hasValue(a.grades[s.id])?' <span class="hint">(ersetzt '+esc(entryLabel(a,a.grades[s.id]))+')</span>':'';
+    return `<tr><td>${nameCell}${e.fuzzy&&!e.cands?` <span class="hint">(gehört: „${esc(e.heard)}“)</span>`:''}</td><td>${valCell}${over}</td><td class="hint">${esc(e.text)}</td></tr>`;
+  }).join('');
+  return `<div class="preview"><h3>Erkannt – bitte prüfen</h3>
+  ${P.unknown.length?`<p class="err">Nicht zugeordnet: „${esc(P.unknown.join(' '))}“</p>`:''}
+  ${P.entries.length?`<table><thead><tr><th>Kind</th><th>Ergebnis</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table>`:'<p class="muted">Keine Namen erkannt.</p>'}
+  <div class="row" style="margin-top:10px"><button class="primary" data-act="applyParsed" ${okN?'':'disabled'}>${okN} ${okN===1?'Eintrag':'Einträge'} übernehmen</button><button data-act="discardParsed">Verwerfen</button></div></div>`;
+}
+function viewAssessment(c){
+  const a=curA();if(!a){ui.view='assessments';return viewAssessments(c);}
+  const sub=subjById(c,a.subjectId),studs=sortedStudents(c);
+  const rows=studs.map(s=>{const e=a.grades[s.id];return `<tr><td>${esc(studentName(s))}</td>
+   <td><input class="gradeinput" data-ch="gradeIn" data-sid="${s.id}" value="${esc(inputText(a,e))}" autocomplete="off" spellcheck="false"></td>
+   <td class="num" id="res-${s.id}">${resCell(a,e)}</td>
+   <td><input data-ch="aNote" data-sid="${s.id}" value="${esc(e?.note||'')}" placeholder="Bemerkung" style="width:100%"></td></tr>`;}).join('');
+  return `<div class="card noprint"><div class="row between"><h2>${esc(a.title)}</h2><div class="row"><button data-act="go" data-v="assessments">← Alle Leistungen</button><button class="danger" data-act="deleteAssessment">Löschen</button></div></div>
+  <div class="row">
+   <label>Titel<br><input data-ch="aMeta" data-f="title" value="${esc(a.title)}" size="22"></label>
+   <label>Datum<br><input type="date" data-ch="aMeta" data-f="date" value="${esc(a.date)}"></label>
+   <label>Fach<br><select data-ch="aMeta" data-f="subjectId">${subjectOptions(c,a.subjectId)}</select></label>
+   <label>Bereich<br><select data-ch="aMeta" data-f="areaId">${areaOptions(sub,a.areaId)}</select></label>
+   <label>Gewicht<br><input type="number" step="0.5" min="0" data-ch="aMeta" data-f="weight" value="${a.weight??1}" style="width:80px"></label>
+   <label>Max. Punkte<br><input type="number" step="0.5" min="0" data-ch="aMeta" data-f="max" value="${a.max??''}" placeholder="nur Noten" style="width:110px"></label>
+  </div></div>
+  <div class="grid2"><div class="card"><h3>Eintragen</h3>
+   <p class="hint">${a.max?`Punkte eintippen (0–${fmtNum(a.max)}), die Note wird berechnet.`:'Note eintippen: <kbd>2</kbd> <kbd>2+</kbd> <kbd>2-</kbd> <kbd>2,5</kbd> oder <kbd>2-3</kbd>.'} <kbd>Enter</kbd> = nächstes Kind, <kbd>f</kbd> = fehlt, leer = löschen.</p>
+   <table><thead><tr><th>Name</th><th>${a.max?'Punkte':'Note'}</th><th class="num">${a.max?'Note':'Wert'}</th><th>Bemerkung</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div><div class="card"><h3>Diktieren oder Text einfügen</h3>
+   <textarea id="dict" rows="5" placeholder="${a.max?'z. B. „Ali 27 Punkte, Ben 19, Clara 30, David fehlt“':'z. B. „Ali 2, Ben 3 minus, Clara eins, David fehlt“'}">${esc(ui.parsed&&ui.parsed.aid===a.id?ui.parsed.text:'')}</textarea>
+   <p class="hint">Mac: ins Feld klicken und zweimal <kbd>fn</kbd> bzw. die Globus-Taste drücken, dann sprechen. Fotografierte Notenliste: im Foto den Text markieren, kopieren und hier einfügen.</p>
+   <div class="row"><button class="primary" data-act="parseDict">Erkennen</button></div>
+   <div id="preview">${previewHtml(c,a)}</div></div>
+   <div class="card" id="stats">${statsHtml(c,a)}</div></div></div>`;
+}
+
+function viewStudents(c){
+  const studs=sortedStudents(c);
+  const count=sid=>c.assessments.filter(a=>hasValue(a.grades[sid])).length;
+  return `<div class="card"><h2>Schülerinnen und Schüler (${studs.length})</h2>
+  ${studs.length?`<table><thead><tr><th>Vorname</th><th>Nachname</th><th class="num">Einträge</th><th></th></tr></thead><tbody>
+  ${studs.map(s=>`<tr><td><input data-ch="stuField" data-id="${s.id}" data-f="first" value="${esc(s.first)}"></td><td><input data-ch="stuField" data-id="${s.id}" data-f="last" value="${esc(s.last)}"></td>
+   <td class="num">${count(s.id)}</td><td style="text-align:right;white-space:nowrap"><button class="small" data-act="openStudent" data-id="${s.id}">Noten ansehen</button> <button class="small danger" data-act="deleteStudent" data-id="${s.id}">Entfernen</button></td></tr>`).join('')}
+  </tbody></table>`:'<p class="muted">Noch niemand eingetragen.</p>'}</div>
+  <div class="card"><h3>Hinzufügen</h3><p class="hint">Eine Zeile pro Kind. Du kannst auch eine Liste aus Excel oder einem Dokument einfügen.</p>
+  <textarea id="add-students" rows="5" placeholder="Vorname Nachname"></textarea><div class="row" style="margin-top:8px"><button class="primary" data-act="addStudents">Hinzufügen</button></div></div>`;
+}
+function viewStudent(c){
+  const studs=sortedStudents(c),idx=studs.findIndex(s=>s.id===ui.studentId);
+  if(idx<0){ui.view='students';return viewStudents(c);}
+  const s=studs[idx],prev=studs[idx-1],next=studs[idx+1];
+  const subs=c.subjects.map(sub=>{
+    const r=studentSubject(c,s.id,sub),tw=sub.areas.reduce((x,a)=>x+(+a.weight||0),0)||1;
+    return `<div class="card"><div class="row between"><h3 style="margin:0">${esc(sub.name)}</h3><div>Schnitt ${cell(r.avg)} &nbsp; Vorschlag <b>${suggest(r.avg)||'–'}</b></div></div>
+    <table class="sub" style="margin-top:8px"><colgroup><col style="width:32%"><col style="width:12%"><col style="width:12%"><col></colgroup><thead><tr><th>Bereich</th><th class="num">Anteil</th><th class="num">Ø</th><th>Einträge</th></tr></thead><tbody>
+    ${r.areas.map(x=>`<tr><td>${esc(x.area.name)}</td><td class="num">${Math.round((+x.area.weight||0)/tw*100)} %</td><td class="num">${cell(x.avg)}</td>
+     <td>${x.items.length?x.items.map(({a,e})=>`<span class="chip ${gradeClass(entryValue(a,e))}" title="${esc(a.title)} · ${fmtDate(a.date)}${e.note?' · '+esc(e.note):''}">${esc(entryLabel(a,e))}</span>`).join(''):'<span class="muted">–</span>'}</td></tr>`).join('')}
+    </tbody></table></div>`;
+  }).join('');
+  return `<div class="card"><div class="row between"><h2 style="margin:0">${esc(studentName(s))} <span class="muted" style="font-weight:400;font-size:15px">· ${esc(c.name)} · ${esc(c.year||'')}</span></h2>
+  <div class="row noprint"><button data-act="openStudent" data-id="${prev?.id||''}" ${prev?'':'disabled'}>← ${prev?esc(prev.first):''}</button><button data-act="openStudent" data-id="${next?.id||''}" ${next?'':'disabled'}>${next?esc(next.first):''} →</button><button data-act="print">Drucken</button></div></div>
+  <p class="hint">Fahre mit der Maus über eine Note, um Titel, Datum und Bemerkung zu sehen.</p></div>${subs}`;
+}
+function viewSubjects(c){
+  const used=(sid,aid)=>c.assessments.filter(a=>a.subjectId===sid&&(!aid||a.areaId===aid)).length;
+  return `<div class="card"><h2>Fächer und Schwerpunkte</h2><p class="hint">Jedes Fach besteht aus Bereichen. Die Gewichte legen fest, wie stark ein Bereich in den Fachschnitt eingeht (z. B. Klassenarbeiten 2, Tests 1, Mündlich 1 → 50 %/25 %/25 %).</p></div>
+  ${c.subjects.map((sub,i)=>{const tw=sub.areas.reduce((x,a)=>x+(+a.weight||0),0)||1;
+   return `<div class="card"><div class="row between"><input data-ch="subName" data-id="${sub.id}" value="${esc(sub.name)}" style="font-weight:600;font-size:16px">
+   <div class="row"><button class="small" data-act="moveSubject" data-id="${sub.id}" data-d="-1" ${i?'':'disabled'}>↑</button><button class="small" data-act="moveSubject" data-id="${sub.id}" data-d="1" ${i<c.subjects.length-1?'':'disabled'}>↓</button><button class="small danger" data-act="deleteSubject" data-id="${sub.id}">Fach löschen</button></div></div>
+   <table style="margin-top:8px"><thead><tr><th>Bereich</th><th class="num">Gewicht</th><th class="num">Anteil</th><th class="num">Leistungen</th><th></th></tr></thead><tbody>
+   ${sub.areas.map(ar=>`<tr><td><input data-ch="areaName" data-sid="${sub.id}" data-aid="${ar.id}" value="${esc(ar.name)}" style="width:100%"></td>
+    <td class="num"><input type="number" min="0" step="0.5" data-ch="areaWeight" data-sid="${sub.id}" data-aid="${ar.id}" value="${ar.weight}" style="width:72px"></td>
+    <td class="num">${Math.round((+ar.weight||0)/tw*100)} %</td><td class="num">${used(sub.id,ar.id)}</td>
+    <td style="text-align:right"><button class="small danger" data-act="deleteArea" data-sid="${sub.id}" data-aid="${ar.id}">Entfernen</button></td></tr>`).join('')}
+   </tbody></table><div class="row" style="margin-top:8px"><button class="small" data-act="addArea" data-sid="${sub.id}">+ Bereich</button></div></div>`;}).join('')}
+  <div class="card"><div class="row"><label>Neues Fach<br><input id="new-subject" placeholder="z. B. Religion"></label><button class="primary" data-act="addSubject">+ Fach anlegen</button></div></div>`;
+}
+function viewSettings(c){
+  const k=[...db.settings.key].sort((a,b)=>a.g-b.g);
+  const lb=db.lastBackup?new Date(db.lastBackup).toLocaleString('de-DE'):'noch nie';
+  return `<div class="card"><h2>Klasse</h2><div class="row">
+   <label>Name<br><input data-ch="clsField" data-f="name" value="${esc(c.name)}"></label>
+   <label>Schuljahr<br><input data-ch="clsField" data-f="year" value="${esc(c.year||'')}" style="width:110px"></label>
+   <button data-act="newClass">+ Weitere Klasse anlegen</button><button class="danger" data-act="deleteClass">Klasse löschen</button></div></div>
+  <div class="card"><h2>Notenberechnung</h2>
+   <div class="row"><label>Wert von Plus und Minus<br><select data-ch="tendenz">${[[0.25,'2+ = 1,75 · 2- = 2,25'],[0.3,'2+ = 1,7 · 2- = 2,3'],[0.33,'2+ = 1,67 · 2- = 2,33']].map(([v,l])=>`<option value="${v}" ${db.settings.tendenz===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
+   <h3 style="margin-top:16px">Notenschlüssel für Punkte</h3><p class="hint">Mindestanteil der Punkte in Prozent. Gilt für alle Leistungen mit Punktzahl und wird sofort neu berechnet.</p>
+   <div class="row">${k.filter(r=>r.g<6).map(r=>`<label>Note ${r.g} ab<br><input type="number" min="0" max="100" step="0.5" data-ch="keyMin" data-g="${r.g}" value="${r.min}" style="width:80px"> %</label>`).join('')}<span class="hint">Darunter: Note 6</span></div></div>
+  <div class="card"><h2>Datensicherung</h2>
+   <p>Die Noten liegen nur hier im Browser auf diesem Gerät. Speichere regelmäßig ein Backup, zum Beispiel auf einem USB-Stick. Mit der Backup-Datei kannst du die Daten auch auf ein anderes Gerät übertragen.</p>
+   <p class="hint">Letztes Backup: ${lb}</p>
+   <div class="row"><button class="primary" data-act="exportBackup">Backup speichern</button><button data-act="importBackup">Backup laden</button><button data-act="exportCsv">Übersicht als Tabelle (CSV)</button></div></div>
+  <div class="card"><h2>Alles zurücksetzen</h2><p class="hint">Löscht alle Klassen und Noten auf diesem Gerät. Vorher ein Backup speichern!</p><button class="danger" data-act="wipeAll">Alle Daten löschen</button></div>`;
+}
+
+/* ===================== Aktionen ===================== */
+function parseStudentLines(text){
+  return text.split(/\r?\n/).map(l=>l.replace(/^\s*\d+[.)]\s*/,'').trim()).filter(Boolean).map(l=>{
+    let first,last;
+    if(l.includes('\t')){const p=l.split('\t').map(x=>x.trim()).filter(Boolean);last=p[0]||'';first=p[1]||'';if(!first){first=last;last='';}}
+    else if(l.includes(',')){[last,first]=l.split(',',2).map(x=>x.trim());}
+    else{const p=l.split(/\s+/);if(p.length===1){first=p[0];last='';}else{last=p.pop();first=p.join(' ');}}
+    return {id:uid(),first,last};
+  });
+}
+function download(name,content,type){const b=new Blob([content],{type});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);}
+function makeDemo(){
+  let seed=11;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const names='Ali Yılmaz\nBen Schneider\nClara Weber\nDavid Hoffmann\nElif Kaya\nFinn Becker\nGreta Wagner\nHamza Demir\nIda Schulz\nJonas Fischer\nLea Koch\nMila Richter\nNoah Klein\nSara Wolf';
+  const c={id:uid(),name:'Beispielklasse 4a',year:schoolYear(),students:parseStudentLines(names),subjects:defaultSubjects(),assessments:[]};
+  const labels=['1','1-','2+','2','2','2-','3+','3','3','3-','4+','4','4-','5'];
+  const mk=(subName,areaName,title,date,max,weight=1)=>{
+    const sub=c.subjects.find(s=>s.name===subName),ar=sub.areas.find(a=>a.name===areaName);
+    const a={id:uid(),subjectId:sub.id,areaId:ar.id,title,date,weight,max:max||null,grades:{}};
+    c.students.forEach((s,i)=>{const skill=(i*7%10)/10;if(r()<0.06){a.grades[s.id]={absent:true};return;}
+      if(max){a.grades[s.id]={p:Math.round(max*(0.45+0.55*(1-skill*0.6)*(0.75+r()*0.25))*2)/2};}
+      else{a.grades[s.id]=parseGradeStr(labels[Math.min(labels.length-1,Math.floor(skill*8+r()*6))]);}});
+    c.assessments.push(a);
+  };
+  const y=new Date().getFullYear();
+  mk('Mathematik','Klassenarbeiten','Klassenarbeit 1',`${y}-10-14`,30);
+  mk('Mathematik','Tests','Test Einmaleins',`${y}-11-04`,20);
+  mk('Mathematik','Mündlich','Mitarbeit 1. Halbjahr',`${y}-11-28`);
+  mk('Deutsch','Rechtschreibung','Diktat 1',`${y}-10-21`);
+  mk('Deutsch','Lesen','Vorlesen',`${y}-11-12`);
+  mk('Deutsch','Texte schreiben','Bildergeschichte',`${y}-11-25`);
+  mk('Sachunterricht','Schriftlich','Tiere im Winter',`${y}-12-02`,24);
+  return c;
+}
+const ACT={
+  go:t=>{ui.view=t.dataset.v;ui.newA=false;render();window.scrollTo(0,0);},
+  createClass:()=>{
+    const name=document.getElementById('nc-name').value.trim();
+    if(!name){toast('Bitte einen Klassennamen eingeben.');return;}
+    const c={id:uid(),name,year:document.getElementById('nc-year').value.trim(),students:parseStudentLines(document.getElementById('nc-students').value),subjects:document.getElementById('nc-std').checked?defaultSubjects():[],assessments:[]};
+    db.classes.push(c);db.currentClassId=c.id;save();ui.view=c.students.length?'overview':'students';render();toast(`Klasse ${name} angelegt.`);
+  },
+  demo:()=>{const c=makeDemo();db.classes.push(c);db.currentClassId=c.id;save();ui.view='overview';render();toast('Beispielklasse angelegt – du kannst sie später löschen.');},
+  newClass:()=>{ui.view='newclass';render();},
+  deleteClass:()=>{const c=cls();if(!confirm(`Klasse „${c.name}“ mit allen Noten löschen?`))return;db.classes=db.classes.filter(k=>k.id!==c.id);db.currentClassId=db.classes[0]?.id||null;save();ui.view='overview';render();},
+  wipeAll:()=>{if(!confirm('Wirklich ALLE Klassen und Noten auf diesem Gerät löschen?'))return;db=emptyDb();save();ui.view='overview';render();},
+  exportBackup:()=>{download(`Notenbuch-Backup-${today()}.json`,JSON.stringify(db),'application/json');db.lastBackup=new Date().toISOString();save(false);render();toast('Backup gespeichert (Ordner „Downloads“).');},
+  importBackup:()=>{const f=document.getElementById('fileIn');f.value='';f.click();},
+  exportCsv:()=>{
+    const c=cls(),studs=sortedStudents(c),q=s=>`"${String(s).replace(/"/g,'""')}"`;
+    const head=['Name',...c.subjects.flatMap(s=>[s.name+' Schnitt',s.name+' Vorschlag'])];
+    const lines=[head.map(q).join(';'),...studs.map(s=>[studentName(s),...c.subjects.flatMap(sub=>{const v=studentSubject(c,s.id,sub).avg;return [v==null?'':fmt(v),suggest(v)];})].map(q).join(';'))];
+    download(`Notenbuch-${c.name.replace(/[^\wäöüÄÖÜß-]+/g,'_')}-${today()}.csv`,'﻿'+lines.join('\r\n'),'text/csv');
+  },
+  ovMode:()=>{ui.ov=ui.ov==='avg'?'sug':'avg';render();},
+  newAssessment:()=>{ui.view='assessments';ui.newA=true;ui.focus='#na-title';render();window.scrollTo(0,0);},
+  cancelNewA:()=>{ui.newA=false;render();},
+  createAssessment:()=>{
+    const c=cls(),g=id=>document.getElementById(id).value;
+    const maxV=parseFloat(String(g('na-max')).replace(',','.'));
+    const a={id:uid(),subjectId:g('na-sub'),areaId:g('na-area'),title:g('na-title').trim()||'Leistung',date:g('na-date')||today(),weight:parseFloat(String(g('na-weight')).replace(',','.'))||1,max:maxV>0?maxV:null,grades:{}};
+    c.assessments.push(a);save();ui.newA=false;ui.view='assessment';ui.assessmentId=a.id;ui.parsed=null;ui.focus='.gradeinput';render();
+  },
+  openAssessment:t=>{ui.view='assessment';ui.assessmentId=t.dataset.id;ui.parsed=null;render();window.scrollTo(0,0);},
+  deleteAssessment:()=>{const c=cls(),a=curA();if(!confirm(`„${a.title}“ mit allen eingetragenen Noten löschen?`))return;c.assessments=c.assessments.filter(x=>x.id!==a.id);save();ui.view='assessments';render();},
+  parseDict:()=>{
+    const c=cls(),a=curA(),text=document.getElementById('dict').value;
+    if(!text.trim()){toast('Erst etwas diktieren oder einfügen.');return;}
+    const r=parseDictation(text,c,a);ui.parsed={aid:a.id,text,...r};
+    document.getElementById('preview').innerHTML=previewHtml(c,a);
+  },
+  applyParsed:()=>{
+    const c=cls(),a=curA();let n=0;
+    for(const e of ui.parsed.entries){if(!e.sid||!e.val)continue;const note=a.grades[e.sid]?.note;a.grades[e.sid]={...e.val,...(note?{note}:{})};n++;}
+    save();ui.parsed=null;render();toast(`${n} ${n===1?'Eintrag':'Einträge'} übernommen.`);
+  },
+  discardParsed:()=>{ui.parsed=null;render();},
+  openStudent:t=>{if(!t.dataset.id)return;ui.view='student';ui.studentId=t.dataset.id;render();window.scrollTo(0,0);},
+  print:()=>window.print(),
+  addStudents:()=>{const c=cls(),list=parseStudentLines(document.getElementById('add-students').value);if(!list.length)return;c.students.push(...list);save();render();toast(`${list.length} hinzugefügt.`);},
+  deleteStudent:t=>{const c=cls(),s=c.students.find(x=>x.id===t.dataset.id);if(!confirm(`${studentName(s)} mit allen Noten entfernen?`))return;c.students=c.students.filter(x=>x.id!==s.id);c.assessments.forEach(a=>delete a.grades[s.id]);save();render();},
+  addSubject:()=>{const c=cls(),name=document.getElementById('new-subject').value.trim();if(!name){toast('Bitte einen Namen eingeben.');return;}c.subjects.push({id:uid(),name,areas:[{id:uid(),name:'Schriftlich',weight:1},{id:uid(),name:'Mündlich',weight:1}]});save();render();},
+  deleteSubject:t=>{const c=cls(),sub=subjById(c,t.dataset.id),n=c.assessments.filter(a=>a.subjectId===sub.id).length;
+    if(n){toast(`${sub.name} hat noch ${n} Leistungen – erst diese löschen.`);return;}
+    if(!confirm(`Fach „${sub.name}“ löschen?`))return;c.subjects=c.subjects.filter(s=>s.id!==sub.id);save();render();},
+  moveSubject:t=>{const c=cls(),i=c.subjects.findIndex(s=>s.id===t.dataset.id),j=i+(+t.dataset.d);if(j<0||j>=c.subjects.length)return;[c.subjects[i],c.subjects[j]]=[c.subjects[j],c.subjects[i]];save();render();},
+  addArea:t=>{const c=cls(),sub=subjById(c,t.dataset.sid);sub.areas.push({id:uid(),name:'Neuer Bereich',weight:1});save();ui.focus=`input[data-aid="${sub.areas.at(-1).id}"]`;render();},
+  deleteArea:t=>{const c=cls(),sub=subjById(c,t.dataset.sid),ar=areaById(sub,t.dataset.aid),n=c.assessments.filter(a=>a.areaId===ar.id).length;
+    if(n){toast(`„${ar.name}“ hat noch ${n} Leistungen – erst verschieben oder löschen.`);return;}
+    if(sub.areas.length<2){toast('Ein Fach braucht mindestens einen Bereich.');return;}
+    sub.areas=sub.areas.filter(a=>a.id!==ar.id);save();render();},
+};
+const CH={
+  switchClass:t=>{db.currentClassId=t.value;save(false);ui.view='overview';ui.parsed=null;render();},
+  filterSub:t=>{ui.subjectFilter=t.value;render();},
+  naSub:t=>{document.getElementById('na-area').innerHTML=areaOptions(subjById(cls(),t.value));},
+  aMeta:t=>{
+    const c=cls(),a=curA(),f=t.dataset.f;
+    if(f==='weight'){const v=parseFloat(t.value.replace(',','.'));a.weight=isFinite(v)&&v>=0?v:1;}
+    else if(f==='max'){
+      const v=parseFloat(t.value.replace(',','.')),old=a.max;a.max=v>0?v:null;
+      if(old&&!a.max)for(const id in a.grades){const e=a.grades[id];if(e.p!=null){const g=gradeFromPoints(e.p,old);a.grades[id]={g,mod:0,label:String(g),...(e.note?{note:e.note}:{})};}}
+    }
+    else if(f==='subjectId'){a.subjectId=t.value;a.areaId=subjById(c,t.value).areas[0].id;}
+    else a[f]=t.value;
+    save();render();
+  },
+  gradeIn:t=>commitInput(t),
+  aNote:t=>{const a=curA(),sid=t.dataset.sid,e={...(a.grades[sid]||{})};const v=t.value.trim();if(v)e.note=v;else delete e.note;if(Object.keys(e).length)a.grades[sid]=e;else delete a.grades[sid];save();},
+  pickStudent:t=>{const c=cls(),a=curA();ui.parsed.entries[+t.dataset.i].sid=t.value;document.getElementById('preview').innerHTML=previewHtml(c,a);},
+  stuField:t=>{const s=cls().students.find(x=>x.id===t.dataset.id);s[t.dataset.f]=t.value.trim();save();},
+  subName:t=>{const sub=subjById(cls(),t.dataset.id);sub.name=t.value.trim()||sub.name;save();},
+  areaName:t=>{const ar=areaById(subjById(cls(),t.dataset.sid),t.dataset.aid);ar.name=t.value.trim()||ar.name;save();},
+  areaWeight:t=>{const ar=areaById(subjById(cls(),t.dataset.sid),t.dataset.aid);const v=parseFloat(t.value.replace(',','.'));ar.weight=isFinite(v)&&v>=0?v:1;save();render();},
+  clsField:t=>{const c=cls();c[t.dataset.f]=t.value.trim()||(t.dataset.f==='name'?c.name:'');save();render();},
+  tendenz:t=>{db.settings.tendenz=parseFloat(t.value);save();toast('Gespeichert.');},
+  keyMin:t=>{const r=db.settings.key.find(x=>x.g===+t.dataset.g);const v=parseFloat(t.value.replace(',','.'));if(isFinite(v))r.min=Math.max(0,Math.min(100,v));save();toast('Notenschlüssel gespeichert.');},
+};
+function commitInput(t){
+  const c=cls(),a=curA(),sid=t.dataset.sid,raw=t.value.trim(),old=a.grades[sid],note=old?.note;
+  if(!raw){if(note)a.grades[sid]={note};else delete a.grades[sid];}
+  else{const v=parseEntryInput(raw,a);if(!v){t.classList.add('bad');toast(`Nicht erkannt: „${raw}“`);return false;}a.grades[sid]={...v,...(note?{note}:{})};}
+  t.classList.remove('bad');t.value=inputText(a,a.grades[sid]);save();
+  document.getElementById('res-'+sid).innerHTML=resCell(a,a.grades[sid]);
+  document.getElementById('stats').innerHTML=statsHtml(c,a);
+  return true;
+}
+function moveFocus(t,d){const all=[...document.querySelectorAll('.gradeinput')],n=all[all.indexOf(t)+d];if(n){n.focus();n.select();}}
+
+document.addEventListener('click',e=>{const t=e.target.closest('[data-act]');if(!t||t.disabled)return;if(t.tagName==='A')e.preventDefault();const f=ACT[t.dataset.act];if(f)f(t,e);});
+document.addEventListener('change',e=>{const t=e.target,k=t.dataset&&t.dataset.ch;if(k&&CH[k])CH[k](t,e);});
+document.addEventListener('keydown',e=>{
+  const t=e.target;
+  if(t.classList&&t.classList.contains('gradeinput')){
+    if(e.key==='Enter'||e.key==='ArrowDown'){e.preventDefault();if(commitInput(t))moveFocus(t,1);}
+    else if(e.key==='ArrowUp'){e.preventDefault();if(commitInput(t))moveFocus(t,-1);}
+  } else if(t.id==='dict'&&e.key==='Enter'&&(e.metaKey||e.ctrlKey)){e.preventDefault();ACT.parseDict();}
+});
+document.getElementById('fileIn').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f)return;const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);if(!Array.isArray(d.classes))throw new Error('Kein Notenbuch-Backup');
+    if(db.classes.length&&!confirm('Alle aktuellen Daten auf diesem Gerät durch das Backup ersetzen?'))return;
+    db=migrate(d);save(false);ui.view='overview';render();toast('Backup geladen.');}catch(err){toast('Die Datei ist kein gültiges Notenbuch-Backup.');}};
+  r.readAsText(f);
+});
+window.addEventListener('beforeprint',()=>{});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+render();
+</script>
+</body>
+</html>
