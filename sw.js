@@ -1,5 +1,5 @@
 // Notenbuch – Offline-Speicher für die App-Dateien (nicht für Noten; die bleiben im Browser-Speicher)
-const CACHE = 'notenbuch-v1';
+const CACHE = 'notenbuch-v2';
 const FILES = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
