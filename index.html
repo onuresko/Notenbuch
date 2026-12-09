@@ -74,6 +74,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px;
 <div id="app"></div>
 <div id="toast"></div>
 <input type="file" id="fileIn" accept=".json,application/json" hidden>
+<input type="file" id="listIn" accept=".xlsx,.csv,.txt,.docx,text/plain,text/csv" hidden>
 <script>
 'use strict';
 /* ===================== Grundlagen ===================== */
@@ -291,7 +292,7 @@ function viewWelcome(first){
   <h2>${first?'Willkommen im Notenbuch':'Neue Klasse anlegen'}</h2>
   ${first?'<p class="muted">Alle Daten bleiben nur auf diesem Gerät, nichts wird ins Internet übertragen. Lege eine Klasse an oder probiere es zuerst mit Beispieldaten aus.</p>':''}
   <div class="row"><label>Klasse<br><input id="nc-name" placeholder="z. B. 4a"></label><label>Schuljahr<br><input id="nc-year" value="${schoolYear()}" style="width:110px"></label></div>
-  <label style="display:block;margin-top:12px">Schülerinnen und Schüler – eine Zeile pro Kind, „Vorname Nachname“ oder „Nachname, Vorname“<br><textarea id="nc-students" rows="9" placeholder="Ali Yılmaz&#10;Clara Weber&#10;…"></textarea></label>
+  <label style="display:block;margin-top:12px">Schülerinnen und Schüler – eine Zeile pro Kind, „Vorname Nachname“ oder „Nachname, Vorname“<br><textarea id="nc-students" rows="9" placeholder="Ali Yılmaz&#10;Clara Weber&#10;…"></textarea></label><div class="row" style="margin-top:6px"><button class="small" data-act="uploadList" data-target="nc-students">Namensliste hochladen (Excel, Word, CSV, Text)</button><button class="small" data-act="swapNames" data-target="nc-students">Vor-/Nachname tauschen</button></div>
   <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="nc-std" checked style="margin:0"> Standardfächer Klasse 3/4 mit Bereichen anlegen (alles später änderbar)</label>
   <div class="row" style="margin-top:14px"><button class="primary" data-act="createClass">Klasse anlegen</button>
   ${first?'<button data-act="demo">Mit Beispieldaten ausprobieren</button><button data-act="importBackup">Backup laden</button>':'<button data-act="go" data-v="settings">Abbrechen</button>'}</div></div>`;
@@ -409,8 +410,8 @@ function viewStudents(c){
   ${studs.map(s=>`<tr><td><input data-ch="stuField" data-id="${s.id}" data-f="first" value="${esc(s.first)}"></td><td><input data-ch="stuField" data-id="${s.id}" data-f="last" value="${esc(s.last)}"></td>
    <td class="num">${count(s.id)}</td><td style="text-align:right;white-space:nowrap"><button class="small" data-act="openStudent" data-id="${s.id}">Noten ansehen</button> <button class="small danger" data-act="deleteStudent" data-id="${s.id}">Entfernen</button></td></tr>`).join('')}
   </tbody></table>`:'<p class="muted">Noch niemand eingetragen.</p>'}</div>
-  <div class="card"><h3>Hinzufügen</h3><p class="hint">Eine Zeile pro Kind. Du kannst auch eine Liste aus Excel oder einem Dokument einfügen.</p>
-  <textarea id="add-students" rows="5" placeholder="Vorname Nachname"></textarea><div class="row" style="margin-top:8px"><button class="primary" data-act="addStudents">Hinzufügen</button></div></div>`;
+  <div class="card"><h3>Hinzufügen</h3><p class="hint">Eine Zeile pro Kind. Du kannst eine Namensliste hochladen (Excel, Word, CSV oder Text) oder einfügen. Kinder, die schon eingetragen sind, werden übersprungen.</p>
+  <textarea id="add-students" rows="5" placeholder="Vorname Nachname"></textarea><div class="row" style="margin-top:6px"><button class="small" data-act="uploadList" data-target="add-students">Namensliste hochladen (Excel, Word, CSV, Text)</button><button class="small" data-act="swapNames" data-target="add-students">Vor-/Nachname tauschen</button></div><div class="row" style="margin-top:8px"><button class="primary" data-act="addStudents">Hinzufügen</button></div></div>`;
 }
 function viewStudent(c){
   const studs=sortedStudents(c),idx=studs.findIndex(s=>s.id===ui.studentId);
@@ -539,7 +540,11 @@ const ACT={
   discardParsed:()=>{ui.parsed=null;render();},
   openStudent:t=>{if(!t.dataset.id)return;ui.view='student';ui.studentId=t.dataset.id;render();window.scrollTo(0,0);},
   print:()=>window.print(),
-  addStudents:()=>{const c=cls(),list=parseStudentLines(document.getElementById('add-students').value);if(!list.length)return;c.students.push(...list);save();render();toast(`${list.length} hinzugefügt.`);},
+  addStudents:()=>{const c=cls(),key=s=>nn(s.first)+'|'+nn(s.last),have=new Set(c.students.map(key));
+    const list=parseStudentLines(document.getElementById('add-students').value).filter(s=>{const k=key(s);if(have.has(k))return false;have.add(k);return true;});
+    if(!list.length){toast('Keine neuen Namen gefunden.');return;}c.students.push(...list);save();render();toast(`${list.length} hinzugefügt.`);},
+  uploadList:t=>{ui.listTarget=t.dataset.target;const f=document.getElementById('listIn');f.value='';f.click();},
+  swapNames:t=>{const ta=document.getElementById(t.dataset.target);const st=parseStudentLines(ta.value);ta.value=st.map(s=>s.last?`${s.first}, ${s.last}`:s.first).join('\n');},
   deleteStudent:t=>{const c=cls(),s=c.students.find(x=>x.id===t.dataset.id);if(!confirm(`${studentName(s)} mit allen Noten entfernen?`))return;c.students=c.students.filter(x=>x.id!==s.id);c.assessments.forEach(a=>delete a.grades[s.id]);save();render();},
   addSubject:()=>{const c=cls(),name=document.getElementById('new-subject').value.trim();if(!name){toast('Bitte einen Namen eingeben.');return;}c.subjects.push({id:uid(),name,areas:[{id:uid(),name:'Schriftlich',weight:1},{id:uid(),name:'Mündlich',weight:1}]});save();render();},
   deleteSubject:t=>{const c=cls(),sub=subjById(c,t.dataset.id),n=c.assessments.filter(a=>a.subjectId===sub.id).length;
@@ -605,7 +610,93 @@ document.getElementById('fileIn').addEventListener('change',e=>{
     db=migrate(d);save(false);ui.view='overview';render();toast('Backup geladen.');}catch(err){toast('Die Datei ist kein gültiges Notenbuch-Backup.');}};
   r.readAsText(f);
 });
-window.addEventListener('beforeprint',()=>{});
+
+/* ===================== Namenslisten importieren ===================== */
+function decodeText(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf).replace(/^﻿/,'');}catch(e){return new TextDecoder('windows-1252').decode(buf);}}
+function parseCsv(text){
+  const first=text.split(/\r?\n/).find(l=>l.trim())||'';
+  const d=[';','\t',','].map(x=>[x,first.split(x).length]).sort((a,b)=>b[1]-a[1])[0];
+  if(d[1]<2)return text.split(/\r?\n/).map(l=>[l]);
+  const D=d[0],rows=[];let row=[],cell='',q=false;
+  for(let i=0;i<text.length;i++){const ch=text[i];
+    if(q){if(ch==='"'){if(text[i+1]==='"'){cell+='"';i++;}else q=false;}else cell+=ch;}
+    else if(ch==='"')q=true;else if(ch===D){row.push(cell);cell='';}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(cell);rows.push(row);row=[];cell='';}
+    else cell+=ch;}
+  row.push(cell);rows.push(row);return rows;
+}
+async function unzip(buf){
+  const dv=new DataView(buf);let e=buf.byteLength-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('Keine gültige Datei');
+  const cnt=dv.getUint16(e+10,true),files={};let p=dv.getUint32(e+16,true);
+  for(let i=0;i<cnt;i++){const nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);
+    files[new TextDecoder().decode(new Uint8Array(buf,p+46,nl))]={m:dv.getUint16(p+10,true),size:dv.getUint32(p+20,true),off:dv.getUint32(p+42,true)};p+=46+nl+xl+cl;}
+  return async name=>{const f=files[name];if(!f)return null;
+    const st=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true),data=new Uint8Array(buf,st,f.size);
+    if(f.m===0)return new TextDecoder().decode(data);
+    const out=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+    return new TextDecoder().decode(out);};
+}
+const xml=s=>new DOMParser().parseFromString(s,'application/xml');
+const tagText=(el,tag)=>[...el.getElementsByTagName(tag)].map(t=>t.textContent).join('');
+async function readXlsx(buf){
+  const get=await unzip(buf);
+  const ss=await get('xl/sharedStrings.xml'),strings=ss?[...xml(ss).getElementsByTagName('si')].map(si=>tagText(si,'t')):[];
+  let sheet=null;
+  const wb=await get('xl/workbook.xml'),rels=await get('xl/_rels/workbook.xml.rels');
+  if(wb&&rels){const s1=xml(wb).getElementsByTagName('sheet')[0],rid=s1&&(s1.getAttribute('r:id')||s1.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id'));
+    const rel=[...xml(rels).getElementsByTagName('Relationship')].find(r=>r.getAttribute('Id')===rid);
+    if(rel){const t=rel.getAttribute('Target');sheet=await get(t.startsWith('/')?t.slice(1):'xl/'+t);}}
+  if(!sheet)sheet=await get('xl/worksheets/sheet1.xml');
+  if(!sheet)throw new Error('Keine Tabelle gefunden');
+  return [...xml(sheet).getElementsByTagName('row')].map(r=>{const row=[];
+    for(const c of r.getElementsByTagName('c')){const ref=c.getAttribute('r')||'',col=[...ref.replace(/\d/g,'')].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+      const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];
+      const val=t==='s'?strings[+v?.textContent]??'':t==='inlineStr'?tagText(c,'t'):v?v.textContent:'';
+      row[col>=0?col:row.length]=val;}
+    return Array.from(row,x=>x??'');});
+}
+async function readDocx(buf){
+  const get=await unzip(buf),doc=await get('word/document.xml');if(!doc)throw new Error('Kein Word-Dokument');
+  const body=xml(doc).getElementsByTagName('w:body')[0],rows=[];
+  for(const el of body.children){
+    if(el.tagName==='w:p')rows.push([tagText(el,'w:t')]);
+    else if(el.tagName==='w:tbl')for(const tr of el.getElementsByTagName('w:tr'))rows.push([...tr.getElementsByTagName('w:tc')].map(tc=>[...tc.getElementsByTagName('w:p')].map(p=>tagText(p,'w:t')).join(' ')));
+  }
+  return rows;
+}
+const SKIP=/^(nr\.?|lfd\.?|name|namen|schüler.*|schueler.*|klasse.*|liste.*|vorname|nachname|geburtsdatum|datum)$/i;
+function rowsToLines(rows){
+  rows=rows.map(r=>r.map(c=>String(c??'').replace(/\s+/g,' ').trim()));
+  let hi=-1,fi=-1,li=-1;
+  for(let i=0;i<Math.min(rows.length,10)&&hi<0;i++){const r=rows[i];const f=r.findIndex(c=>/^(vorname|rufname)/i.test(c)),l=r.findIndex(c=>/^(nachname|familienname|name)$/i.test(c));if(f>=0){hi=i;fi=f;li=l;}}
+  const out=[];
+  if(hi>=0){for(const r of rows.slice(hi+1)){const f=r[fi]||'',l=li>=0?r[li]||'':'';if(f||l)out.push(l?`${l}, ${f}`:f);}return out;}
+  for(const r of rows){
+    const cells=r.filter(c=>c&&!/^[\d\s.,:/()-]+$/.test(c)&&!SKIP.test(c)&&!/@/.test(c));
+    if(!cells.length)continue;
+    if(cells.length>=2)out.push(`${cells[0]}, ${cells[1]}`);
+    else{const c0=cells[0].replace(/^\d+[.)]\s*/,'');if(c0&&c0.split(' ').length<=4)out.push(c0);}
+  }
+  return out;
+}
+async function readNameFile(file){
+  const buf=await file.arrayBuffer(),n=file.name.toLowerCase();
+  if(n.endsWith('.xlsx'))return rowsToLines(await readXlsx(buf));
+  if(n.endsWith('.docx'))return rowsToLines(await readDocx(buf));
+  if(n.endsWith('.xls')||n.endsWith('.doc')||n.endsWith('.pages')||n.endsWith('.numbers'))throw new Error('alt');
+  return rowsToLines(parseCsv(decodeText(buf)));
+}
+document.getElementById('listIn').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const lines=await readNameFile(f);const ta=document.getElementById(ui.listTarget);
+    if(!lines.length){toast('In der Datei wurden keine Namen gefunden.');return;}
+    ta.value=(ta.value.trim()?ta.value.trim()+'\n':'')+lines.join('\n');
+    toast(`${lines.length} Namen übernommen – bitte kurz prüfen.`);ta.focus();}
+  catch(err){console.error(err);toast(err.message==='alt'?'Bitte als .xlsx, .docx, .csv oder .txt speichern (bei Pages/Numbers: Exportieren).':'Die Datei konnte nicht gelesen werden.');}
+});
+
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
 render();
