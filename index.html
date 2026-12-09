@@ -933,7 +933,7 @@ document.getElementById('impIn').addEventListener('change',async e=>{
     if(n.endsWith('.xls')||n.endsWith('.numbers'))throw new Error('Bitte in Excel/Numbers als .xlsx speichern bzw. exportieren');
     if(n.endsWith('.xlsx')){
       const all=(await readXlsxAll(buf)).filter(sh=>sh.rows.filter(r=>r.some(x=>String(x).trim())).length>1);
-      if(!all.length)throw new Error('Die Tabellenblätter sind leer');
+      if(!all.length){const raw=await readXlsxAll(buf);throw new Error(`Die Tabellenblätter sind leer (${raw.map(x=>x.name+': '+x.rows.length+' Zeilen').join(', ')})`);}
       const list=all.map(sh=>{const text=sh.rows.map(r=>r.join('\t')).join('\n'),A=analyzeImport(text,c,sh.name);return {name:sh.name,text,found:A.cols.length,kids:A.rows.filter(r=>r.sid).length};});
       const cur=Math.max(0,list.findIndex(x=>x.found));
       ui.impSheets={file:f.name,list,cur,done:{}};
@@ -963,36 +963,40 @@ async function unzip(buf){
   const cnt=dv.getUint16(e+10,true),files={};let p=dv.getUint32(e+16,true);
   for(let i=0;i<cnt;i++){const nl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);
     files[new TextDecoder().decode(new Uint8Array(buf,p+46,nl))]={m:dv.getUint16(p+10,true),size:dv.getUint32(p+20,true),off:dv.getUint32(p+42,true)};p+=46+nl+xl+cl;}
-  return async name=>{const f=files[name];if(!f)return null;
+  const getter=async name=>{const f=files[name];if(!f)return null;
     const st=f.off+30+dv.getUint16(f.off+26,true)+dv.getUint16(f.off+28,true),data=new Uint8Array(buf,st,f.size);
     if(f.m===0)return new TextDecoder().decode(data);
     const out=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
     return new TextDecoder().decode(out);};
+  getter.names=Object.keys(files);return getter;
 }
 const xml=s=>new DOMParser().parseFromString(s,'application/xml');
 const tagText=(el,tag)=>[...el.getElementsByTagName(tag)].map(t=>t.textContent).join('');
+const byTag=(el,n)=>[...el.getElementsByTagNameNS('*',n)];
+const nsText=(el,n)=>byTag(el,n).filter(t=>!t.parentNode||t.parentNode.localName!=='rPh').map(t=>t.textContent).join('');
 async function readXlsxAll(buf){
-  const get=await unzip(buf);
-  const ss=await get('xl/sharedStrings.xml'),strings=ss?[...xml(ss).getElementsByTagName('si')].map(si=>[...si.getElementsByTagName('t')].filter(t=>!t.closest||!t.closest('rPh')).map(t=>t.textContent).join('')):[];
+  const get0=await unzip(buf);
+  const get=async p=>{p=p.replace(/\\/g,'/').replace(/^\/+/,'');let r=await get0(p);if(r==null)r=await get0(p.toLowerCase());if(r==null&&get0.names){const k=get0.names.find(n=>n.replace(/\\/g,'/').replace(/^\/+/,'').toLowerCase()===p.toLowerCase());if(k)r=await get0(k);}return r;};
+  const ss=await get('xl/sharedStrings.xml'),strings=ss?byTag(xml(ss),'si').map(si=>nsText(si,'t')):[];
   const wb=await get('xl/workbook.xml'),rels=await get('xl/_rels/workbook.xml.rels'),list=[];
   if(wb&&rels){
-    const R=[...xml(rels).getElementsByTagName('Relationship')];
-    for(const sh of xml(wb).getElementsByTagName('sheet')){
-      const rid=sh.getAttribute('r:id')||sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+    const R=byTag(xml(rels),'Relationship');
+    for(const sh of byTag(xml(wb),'sheet')){
+      const rid=sh.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||sh.getAttributeNS('http://purl.oclc.org/ooxml/officeDocument/relationships','id')||sh.getAttribute('r:id');
       const rel=R.find(r=>r.getAttribute('Id')===rid);if(!rel)continue;
-      let t=rel.getAttribute('Target');t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');
+      let t=rel.getAttribute('Target').replace(/\\/g,'/');t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');
       list.push({name:sh.getAttribute('name')||'Blatt',path:t});
     }
   }
-  if(!list.length)list.push({name:'Blatt 1',path:'xl/worksheets/sheet1.xml'});
+  if(!list.length&&get0.names)get0.names.filter(n=>/xl\/worksheets\/[^/]+\.xml$/i.test(n.replace(/\\/g,'/'))).forEach((n,i)=>list.push({name:'Blatt '+(i+1),path:n}));
   const out=[];
   for(const L of list){
     const x=await get(L.path);if(!x)continue;
-    const rows=[...xml(x).getElementsByTagName('row')].map(r=>{const row=[];
-      for(const c of r.getElementsByTagName('c')){
-        const ref=c.getAttribute('r')||'',col=[...ref.replace(/\d/g,'')].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
-        const t=c.getAttribute('t'),v=c.getElementsByTagName('v')[0];
-        let val=t==='s'?strings[+v?.textContent]??'':t==='inlineStr'?tagText(c,'t'):v?v.textContent:'';
+    const rows=byTag(xml(x),'row').map(r=>{const row=[];
+      for(const c of byTag(r,'c')){
+        const ref=c.getAttribute('r')||'',col=[...ref.replace(/\d/g,'').toUpperCase()].reduce((a,ch)=>a*26+ch.charCodeAt(0)-64,0)-1;
+        const t=c.getAttribute('t'),v=byTag(c,'v')[0];
+        let val=t==='s'?strings[+v?.textContent]??'':t==='inlineStr'?nsText(c,'t'):v?v.textContent:'';
         if((!t||t==='n')&&/^-?\d+(\.\d+)?(e-?\d+)?$/i.test(val)){const n=parseFloat(val);val=String(Math.round(n*100)/100);}
         row[col>=0?col:row.length]=val;}
       return Array.from(row,x=>x??'');});
