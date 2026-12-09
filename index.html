@@ -59,6 +59,8 @@ tr.sum td{border-top:2px solid var(--line);font-weight:600}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--accent-weak)}
 a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
 table.sub{table-layout:fixed}
+.impcol{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.impcol.off{opacity:.5}
 .chip{display:inline-block;border-radius:6px;padding:1px 6px;margin:1px 2px;font-size:13px;border:1px solid var(--line)}
 .bars{display:flex;gap:10px;align-items:flex-end;margin-top:8px}
 .bars .b{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:13px;width:36px}
@@ -74,6 +76,7 @@ kbd{border:1px solid var(--line);border-radius:4px;padding:0 5px;font-size:12px;
 <div id="app"></div>
 <div id="toast"></div>
 <input type="file" id="fileIn" accept=".json,application/json" hidden>
+<input type="file" id="impIn" accept=".xlsx,.csv,.txt,text/plain,text/csv" hidden>
 <input type="file" id="listIn" accept=".xlsx,.csv,.txt,.docx,text/plain,text/csv" hidden>
 <script>
 'use strict';
@@ -104,7 +107,7 @@ function defaultSubjects(){
     S('Kunst/Werken',[['Arbeiten',1]])
   ];
 }
-function emptyDb(){return {version:1,settings:{tendenz:0.25,key:DEFAULT_KEY.map(x=>({...x}))},classes:[],currentClassId:null,lastBackup:null,lastChange:null};}
+function emptyDb(){return {version:1,settings:{tendenz:0.25,sort:'last',key:DEFAULT_KEY.map(x=>({...x}))},classes:[],currentClassId:null,lastBackup:null,lastChange:null};}
 function migrate(d){const e=emptyDb();d.settings={...e.settings,...(d.settings||{})};d.classes=(d.classes||[]).map(c=>({students:[],subjects:[],assessments:[],...c}));return d;}
 function load(){try{const r=localStorage.getItem(KEY);if(r)return migrate(JSON.parse(r));}catch(e){console.error(e);}return emptyDb();}
 function save(touch=true){if(touch)db.lastChange=new Date().toISOString();try{localStorage.setItem(KEY,JSON.stringify(db));}catch(e){toast('Speichern fehlgeschlagen! Bitte Backup erstellen.');console.error(e);}}
@@ -113,7 +116,9 @@ const ui={view:'overview',subjectFilter:'',assessmentId:null,studentId:null,newA
 
 const cls=()=>db.classes.find(c=>c.id===db.currentClassId)||db.classes[0]||null;
 const studentName=s=>s?`${s.first} ${s.last}`.trim():'?';
-const sortedStudents=c=>[...c.students].sort((a,b)=>(a.last||a.first).localeCompare(b.last||b.first,'de')||a.first.localeCompare(b.first,'de'));
+const sortedStudents=c=>[...c.students].sort((a,b)=>db.settings.sort==='first'
+  ?a.first.localeCompare(b.first,'de')||(a.last||'').localeCompare(b.last||'','de')
+  :(a.last||a.first).localeCompare(b.last||b.first,'de')||a.first.localeCompare(b.first,'de'));
 const subjById=(c,id)=>c.subjects.find(s=>s.id===id);
 const areaById=(sub,id)=>sub?sub.areas.find(a=>a.id===id):null;
 const curA=()=>{const c=cls();return c?c.assessments.find(a=>a.id===ui.assessmentId):null;};
@@ -264,6 +269,7 @@ function render(){
     case 'subjects':body=viewSubjects(c);break;
     case 'settings':body=viewSettings(c);break;
     case 'newclass':body=viewWelcome(false);break;
+    case 'import':body=viewImport(c);break;
     default:body=viewOverview(c);
   }
   document.getElementById('app').innerHTML=header(c)+`<main>${backupBanner()}${body}</main>`;
@@ -271,7 +277,7 @@ function render(){
 }
 function header(c){
   const tabs=[['overview','Übersicht'],['assessments','Leistungen'],['students','Schüler'],['subjects','Fächer'],['settings','Daten & Einstellungen']];
-  const active=ui.view==='assessment'?'assessments':ui.view==='student'?'students':ui.view==='newclass'?'settings':ui.view;
+  const active=ui.view==='assessment'?'assessments':ui.view==='student'?'students':ui.view==='newclass'?'settings':ui.view==='import'?'assessments':ui.view;
   return `<header><div class="bar"><span class="brand"><span class="logo">N</span>Notenbuch</span>
   ${db.classes.length?`<select data-ch="switchClass" aria-label="Klasse">${db.classes.map(k=>`<option value="${k.id}" ${c&&k.id===c.id?'selected':''}>${esc(k.name)}${k.year?' · '+esc(k.year):''}</option>`).join('')}</select>`:''}
   ${c?`<nav>${tabs.map(([v,l])=>`<button class="${active===v?'active':''}" data-act="go" data-v="${v}">${l}</button>`).join('')}</nav>`:''}
@@ -341,6 +347,7 @@ function viewAssessments(c){
   const list=c.assessments.filter(a=>!ui.subjectFilter||a.subjectId===ui.subjectFilter).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
   return `${ui.newA?newAForm(c):''}<div class="card"><div class="row between"><h2>Leistungen</h2><div class="row">
    <select data-ch="filterSub"><option value="">Alle Fächer</option>${subjectOptions(c,ui.subjectFilter)}</select>
+   <button data-act="impOpen">Notenliste importieren</button>
    ${ui.newA?'':'<button class="primary" data-act="newAssessment">+ Neue Leistung</button>'}</div></div>
    ${list.length?assessTable(c,list):'<p class="muted">Noch keine Leistungen angelegt.</p>'}</div>`;
 }
@@ -366,12 +373,13 @@ function previewHtml(c,a){
   const rows=P.entries.map((e,i)=>{
     const s=c.students.find(x=>x.id===e.sid);
     const nameCell=e.cands?`<select data-ch="pickStudent" data-i="${i}"><option value="">– Wer ist gemeint? –</option>${e.cands.map(id=>`<option value="${id}" ${e.sid===id?'selected':''}>${esc(studentName(c.students.find(x=>x.id===id)))}</option>`).join('')}</select>`:esc(studentName(s));
-    const valCell=e.val?(e.val.absent?'fehlt':e.val.p!=null?`${fmtNum(e.val.p)} P. → ${gradeFromPoints(e.val.p,a.max)}`:esc(e.val.label)):'<span class="err">nicht erkannt</span>';
-    const over=s&&hasValue(a.grades[s.id])?' <span class="hint">(ersetzt '+esc(entryLabel(a,a.grades[s.id]))+')</span>':'';
+    const valCell=e.val?(e.val.absent?'fehlt':e.val.p!=null?`${fmtNum(e.val.p)} P. → ${gradeFromPoints(e.val.p,a.max)}`:esc(e.val.label)):e.skip?'<span class="muted">übersprungen</span>':e.missing?'<span class="muted">keine Note</span>':'<span class="err">nicht erkannt</span>';
+    const over=e.val&&s&&hasValue(a.grades[s.id])?' <span class="hint">(ersetzt '+esc(entryLabel(a,a.grades[s.id]))+')</span>':'';
     return `<tr><td>${nameCell}${e.fuzzy&&!e.cands?` <span class="hint">(gehört: „${esc(e.heard)}“)</span>`:''}</td><td>${valCell}${over}</td><td class="hint">${esc(e.text)}</td></tr>`;
   }).join('');
   return `<div class="preview"><h3>Erkannt – bitte prüfen</h3>
-  ${P.unknown.length?`<p class="err">Nicht zugeordnet: „${esc(P.unknown.join(' '))}“</p>`:''}
+  ${P.info?`<p class="${P.warn?'err':'hint'}">${esc(P.info)}</p>`:''}
+  ${P.unknown.length?`<p class="err">${P.seq?'Ignoriert':'Nicht zugeordnet'}: „${esc(P.unknown.join(' '))}“</p>`:''}
   ${P.entries.length?`<table><thead><tr><th>Kind</th><th>Ergebnis</th><th>Text</th></tr></thead><tbody>${rows}</tbody></table>`:'<p class="muted">Keine Namen erkannt.</p>'}
   <div class="row" style="margin-top:10px"><button class="primary" data-act="applyParsed" ${okN?'':'disabled'}>${okN} ${okN===1?'Eintrag':'Einträge'} übernehmen</button><button data-act="discardParsed">Verwerfen</button></div></div>`;
 }
@@ -397,7 +405,8 @@ function viewAssessment(c){
   <div><div class="card"><h3>Diktieren oder Text einfügen</h3>
    <textarea id="dict" rows="5" placeholder="${a.max?'z. B. „Ali 27 Punkte, Ben 19, Clara 30, David fehlt“':'z. B. „Ali 2, Ben 3 minus, Clara eins, David fehlt“'}">${esc(ui.parsed&&ui.parsed.aid===a.id?ui.parsed.text:'')}</textarea>
    <p class="hint">Mac: ins Feld klicken und zweimal <kbd>fn</kbd> bzw. die Globus-Taste drücken, dann sprechen. Fotografierte Notenliste: im Foto den Text markieren, kopieren und hier einfügen.</p>
-   <div class="row"><button class="primary" data-act="parseDict">Erkennen</button></div>
+   <p class="hint"><b>Nur Noten ohne Namen</b> (z. B. „2 3- 1 2+ f 4“)? Dann „Der Reihe nach“ – die Noten gehen in der Reihenfolge der Liste links an die Kinder. <kbd>f</kbd> = fehlt, <kbd>x</kbd> = Kind überspringen.</p>
+   <div class="row"><button class="primary" data-act="parseDict">Mit Namen erkennen</button><button data-act="parseSeq">Der Reihe nach zuordnen</button></div>
    <div id="preview">${previewHtml(c,a)}</div></div>
    <div class="card" id="stats">${statsHtml(c,a)}</div></div></div>`;
 }
@@ -450,6 +459,8 @@ function viewSettings(c){
    <label>Name<br><input data-ch="clsField" data-f="name" value="${esc(c.name)}"></label>
    <label>Schuljahr<br><input data-ch="clsField" data-f="year" value="${esc(c.year||'')}" style="width:110px"></label>
    <button data-act="newClass">+ Weitere Klasse anlegen</button><button class="danger" data-act="deleteClass">Klasse löschen</button></div></div>
+  <div class="card"><h2>Reihenfolge der Kinder</h2><div class="row"><label>Sortieren nach<br><select data-ch="sortMode"><option value="last" ${db.settings.sort!=='first'?'selected':''}>Nachname</option><option value="first" ${db.settings.sort==='first'?'selected':''}>Vorname</option></select></label></div>
+   <p class="hint">Gilt für alle Listen – wichtig, wenn du Noten „der Reihe nach“ von einer Papierliste überträgst.</p></div>
   <div class="card"><h2>Notenberechnung</h2>
    <div class="row"><label>Wert von Plus und Minus<br><select data-ch="tendenz">${[[0.25,'2+ = 1,75 · 2- = 2,25'],[0.3,'2+ = 1,7 · 2- = 2,3'],[0.33,'2+ = 1,67 · 2- = 2,33']].map(([v,l])=>`<option value="${v}" ${db.settings.tendenz===v?'selected':''}>${l}</option>`).join('')}</select></label></div>
    <h3 style="margin-top:16px">Notenschlüssel für Punkte</h3><p class="hint">Mindestanteil der Punkte in Prozent. Gilt für alle Leistungen mit Punktzahl und wird sofort neu berechnet.</p>
@@ -532,6 +543,24 @@ const ACT={
     const r=parseDictation(text,c,a);ui.parsed={aid:a.id,text,...r};
     document.getElementById('preview').innerHTML=previewHtml(c,a);
   },
+  parseSeq:()=>{
+    const c=cls(),a=curA(),text=document.getElementById('dict').value;
+    if(!text.trim()){toast('Erst Noten eingeben, diktieren oder einfügen.');return;}
+    ui.parsed={aid:a.id,text,...parseSequence(text,c,a)};
+    document.getElementById('preview').innerHTML=previewHtml(c,a);
+  },
+  impOpen:()=>{ui.view='import';render();window.scrollTo(0,0);},
+  impParse:()=>{const c=cls(),text=document.getElementById('imp-text').value;if(!text.trim()){toast('Erst eine Tabelle einfügen oder hochladen.');return;}ui.imp={text,...analyzeImport(text,c)};render();},
+  impUpload:()=>{const f=document.getElementById('impIn');f.value='';f.click();},
+  impReset:()=>{ui.imp=null;render();},
+  impDo:()=>{
+    const c=cls(),I=ui.imp;let na=0,ng=0;
+    for(const col of I.cols){if(!col.use)continue;
+      const a={id:uid(),subjectId:col.subjectId,areaId:col.areaId,title:col.title.trim()||'Leistung',date:col.date||today(),weight:col.weight??1,max:col.max||null,grades:{}};
+      for(const r of I.rows){if(!r.sid)continue;const v=impCell(r.cells[col.j],a);if(v){a.grades[r.sid]=v;ng++;}}
+      c.assessments.push(a);na++;}
+    save();ui.imp=null;ui.view='assessments';render();toast(`${na} ${na===1?'Leistung':'Leistungen'} mit ${ng} Noten angelegt.`);
+  },
   applyParsed:()=>{
     const c=cls(),a=curA();let n=0;
     for(const e of ui.parsed.entries){if(!e.sid||!e.val)continue;const note=a.grades[e.sid]?.note;a.grades[e.sid]={...e.val,...(note?{note}:{})};n++;}
@@ -574,12 +603,22 @@ const CH={
   },
   gradeIn:t=>commitInput(t),
   aNote:t=>{const a=curA(),sid=t.dataset.sid,e={...(a.grades[sid]||{})};const v=t.value.trim();if(v)e.note=v;else delete e.note;if(Object.keys(e).length)a.grades[sid]=e;else delete a.grades[sid];save();},
+  impCol:t=>{const c=cls(),col=ui.imp.cols[+t.dataset.i],f=t.dataset.f;
+    if(f==='use')col.use=t.checked;
+    else if(f==='weight'){const v=parseFloat(t.value.replace(',','.'));col.weight=isFinite(v)&&v>=0?v:1;}
+    else if(f==='max'){const v=parseFloat(t.value.replace(',','.'));col.max=v>0?v:null;col.maxGuess=false;}
+    else if(f==='subjectId'){col.subjectId=t.value;col.areaId=subjById(c,t.value).areas[0].id;}
+    else col[f]=t.value;
+    render();},
+  impAllSub:t=>{if(!t.value)return;const c=cls(),sub=subjById(c,t.value);ui.imp.cols.forEach(col=>{col.subjectId=sub.id;col.areaId=sub.areas[0].id;});render();},
+  impPick:t=>{ui.imp.rows[+t.dataset.r].sid=t.value;ui.imp.rows[+t.dataset.r].cands=null;render();},
   pickStudent:t=>{const c=cls(),a=curA();ui.parsed.entries[+t.dataset.i].sid=t.value;document.getElementById('preview').innerHTML=previewHtml(c,a);},
   stuField:t=>{const s=cls().students.find(x=>x.id===t.dataset.id);s[t.dataset.f]=t.value.trim();save();},
   subName:t=>{const sub=subjById(cls(),t.dataset.id);sub.name=t.value.trim()||sub.name;save();},
   areaName:t=>{const ar=areaById(subjById(cls(),t.dataset.sid),t.dataset.aid);ar.name=t.value.trim()||ar.name;save();},
   areaWeight:t=>{const ar=areaById(subjById(cls(),t.dataset.sid),t.dataset.aid);const v=parseFloat(t.value.replace(',','.'));ar.weight=isFinite(v)&&v>=0?v:1;save();render();},
   clsField:t=>{const c=cls();c[t.dataset.f]=t.value.trim()||(t.dataset.f==='name'?c.name:'');save();render();},
+  sortMode:t=>{db.settings.sort=t.value;save();toast('Reihenfolge gespeichert.');},
   tendenz:t=>{db.settings.tendenz=parseFloat(t.value);save();toast('Gespeichert.');},
   keyMin:t=>{const r=db.settings.key.find(x=>x.g===+t.dataset.g);const v=parseFloat(t.value.replace(',','.'));if(isFinite(v))r.min=Math.max(0,Math.min(100,v));save();toast('Notenschlüssel gespeichert.');},
 };
@@ -611,11 +650,156 @@ document.getElementById('fileIn').addEventListener('change',e=>{
   r.readAsText(f);
 });
 
+
+/* ===================== Noten der Reihe nach ===================== */
+const ABS=/^(f|fehlt|fehlte|gefehlt|krank|k|e|entsch|entschuldigt|abwesend)$/i;
+function parseSequence(text,c,a){
+  const toks=text.replace(/(\d),(\d)/g,'$1.$2').replace(/[;,|\n\r\t]+/g,' ').replace(/(\d)\s+([+\-–−])(?=\s|$)/g,'$1$2').split(/\s+/).filter(Boolean).map(nn);
+  const vals=[],ignored=[];
+  for(let i=0;i<toks.length;i++){
+    const t=toks[i];
+    if(ABS.test(t)){vals.push({val:{absent:true},text:t});continue;}
+    if(/^(x|leer|\/|--|—|_|kein|keine)$/.test(t)){vals.push({val:null,skip:true,text:t});continue;}
+    if(a.max){
+      let p=null;if(/^\d+(\.\d+)?$/.test(t))p=parseFloat(t);else if(NUMWORDS[t]!=null)p=NUMWORDS[t];
+      if(p!=null)vals.push({val:p<=a.max?{p}:null,text:t});else if(!/^(punkte?|p)$/.test(t))ignored.push(t);
+      continue;
+    }
+    let s=GW[t]!=null?String(GW[t]):t,used=t;
+    if(/^[1-6]$/.test(s)){
+      const nx=toks[i+1];
+      if(nx==='plus'||nx==='+'){s+='+';used+=' '+nx;i++;}
+      else if(nx==='minus'||nx==='-'||nx==='–'){s+='-';used+=' '+nx;i++;}
+      else if(nx==='bis'&&toks[i+2]){s+='-'+(GW[toks[i+2]]??toks[i+2]);used+=' bis '+toks[i+2];i+=2;}
+    }
+    const g=parseGradeStr(s);
+    if(g)vals.push({val:g,text:used});else if(/^\d/.test(s))vals.push({val:null,text:t});else ignored.push(t);
+  }
+  const studs=sortedStudents(c);
+  const entries=studs.map((st,k)=>({sid:st.id,val:vals[k]?vals[k].val:null,text:vals[k]?vals[k].text:'',skip:!!vals[k]?.skip,missing:k>=vals.length}));
+  const diff=vals.length-studs.length;
+  const info=`${vals.length} ${vals.length===1?'Wert':'Werte'} für ${studs.length} Kinder (Reihenfolge nach ${db.settings.sort==='first'?'Vorname':'Nachname'}).`+(diff>0?` ${diff} zu viel – die letzten werden ignoriert.`:diff<0?` Es fehlen ${-diff} – die letzten Kinder bekommen keine Note.`:'');
+  return {entries,unknown:ignored,seq:true,info,warn:diff!==0};
+}
+
+/* ===================== Notenliste mit mehreren Leistungen ===================== */
+const isGradeCell=v=>!!v&&(ABS.test(v)||!!parseGradeStr(v)||/^\d+([.,]\d+)?$/.test(v));
+function splitLooseLine(line){
+  const t=line.replace(/(\d)\s+([+\-–−])(?=\s|$)/g,'$1$2').split(/\s+/).filter(Boolean),m=[];
+  for(const x of t){if(/^(plus|minus)$/i.test(x)&&m.length&&/^[1-6]$/.test(m[m.length-1]))m[m.length-1]+=/plus/i.test(x)?'+':'-';else m.push(x);}
+  const k=m.findIndex(isGradeCell);
+  return k<0?[line]:[m.slice(0,k).join(' '),...m.slice(k)];
+}
+function matchRowName(text,c){
+  const nt=nn(text).replace(/[,;]/g,' ').split(/\s+/).filter(Boolean);
+  const hit=x=>nt.some(t=>t===x||(x.length>=4&&lev(t,x)<=1));
+  let best=[],bs=0;
+  for(const s of c.students){
+    const f=nn(s.first).split(/\s+/).filter(Boolean),l=nn(s.last).split(/\s+/).filter(Boolean);
+    const fa=f.length&&f.every(hit),sc=(fa?2:0)+(l.length&&l.every(hit)?2:0)+(!fa&&f.length&&hit(f[0])?1:0);
+    if(sc>bs){bs=sc;best=[s.id];}else if(sc===bs&&sc>0)best.push(s.id);
+  }
+  return best.length===1?{sid:best[0]}:best.length>1?{cands:best}:{};
+}
+function guessArea(sub,title){
+  if(!sub)return null;const t=nn(title);
+  const kw=[[/diktat|rechtschreib|lernw/,'rechtschreib'],[/lese|lesen|vorles/,'lese'],[/aufsatz|geschichte|text|brief|bericht/,'text'],[/ka\b|klassenarb|arbeit/,'klassenarb'],[/test|lzk|lernziel/,'test'],[/mundl|mitarb|referat|vortrag/,'mundl']];
+  const byName=sub.areas.find(ar=>t.includes(nn(ar.name).slice(0,5)));if(byName)return byName.id;
+  for(const [re,key] of kw)if(re.test(t)){const ar=sub.areas.find(x=>nn(x.name).includes(key));if(ar)return ar.id;}
+  return sub.areas[0]?.id;
+}
+function impCell(v,a){
+  v=String(v??'').trim();if(!v)return null;
+  if(ABS.test(v))return {absent:true};
+  if(a.max){if(/^\d+([.,]\d+)?$/.test(v)){const p=parseFloat(v.replace(',','.'));return p<=a.max?{p}:null;}return null;}
+  return parseGradeStr(v);
+}
+function analyzeImport(text,c){
+  let rows=parseCsv(text).map(r=>r.map(x=>String(x??'').replace(/\s+/g,' ').trim())).filter(r=>r.some(Boolean));
+  if(rows.every(r=>r.filter(Boolean).length<=1))rows=rows.map(r=>splitLooseLine(r.find(Boolean)||''));
+  while(rows.length>1&&rows[0].filter(Boolean).length<=1&&!rows[0].some(isGradeCell))rows.shift();
+  if(!rows.length)return {rows:[],cols:[],orderMode:false};
+  const ncol=Math.max(...rows.map(r=>r.length)),body=rows.length>1?rows.slice(1):rows,stats=[];
+  for(let j=0;j<ncol;j++){
+    const vals=body.map(r=>r[j]||'').filter(Boolean),g=vals.filter(isGradeCell),nums=vals.filter(v=>/^\d+$/.test(v)).map(Number);
+    const seq=nums.length>=3&&nums.length===vals.length&&nums.every((v,i)=>v===nums[0]+i);
+    stats.push({j,n:vals.length,grade:vals.length>0&&g.length>=Math.max(1,0.6*vals.length)&&!seq,seq,date:vals.filter(v=>/^\d{1,2}\.\d{1,2}\.\d{2,4}$/.test(v)).length>vals.length/2});
+  }
+  const r0=rows[0],gs=stats.filter(s=>s.grade);
+  const header=rows.length>1&&gs.length>0&&gs.every(s=>!isGradeCell(r0[s.j]||''));
+  const hdr=j=>header?(r0[j]||''):'';
+  const gradeCols=gs.filter(s=>!/^(nr|lfd|nummer|#|pos)/i.test(hdr(s.j))).map(s=>s.j);
+  const nameCols=stats.filter(s=>!gradeCols.includes(s.j)&&!s.seq&&!s.date&&s.n&&!/^(nr|lfd|nummer|#|geb)/i.test(hdr(s.j))).map(s=>s.j);
+  const studs=sortedStudents(c),R=[];let k=0;
+  for(const r of rows.slice(header?1:0)){
+    const name=nameCols.map(j=>r[j]||'').filter(Boolean).join(' '),hasG=gradeCols.some(j=>r[j]);
+    if(!name&&!hasG)continue;
+    let m={};
+    if(!nameCols.length){m={sid:studs[k]?.id||''};k++;}else if(name)m=matchRowName(name,c);
+    R.push({name,cells:r,sid:m.sid||'',cands:m.cands||null});
+  }
+  const defSub=c.subjects.find(s=>s.id===ui.subjectFilter)||c.subjects[0];
+  const cols=gradeCols.map((j,i)=>{
+    const vals=R.map(x=>x.cells[j]||'').filter(Boolean),nums=vals.filter(v=>/^\d+([.,]\d+)?$/.test(v)).map(v=>parseFloat(v.replace(',','.')));
+    const big=nums.some(v=>v>6),title=hdr(j)||`Leistung ${i+1}`;
+    const sub=c.subjects.find(s=>nn(title).includes(nn(s.name).slice(0,4)))||defSub;
+    return {j,use:true,title,subjectId:sub?.id,areaId:guessArea(sub,title),date:today(),weight:1,max:big?Math.max(...nums):null,maxGuess:big};
+  });
+  return {rows:R,cols,orderMode:!nameCols.length};
+}
+function viewImport(c){
+  const I=ui.imp;
+  let h=`<div class="card"><div class="row between"><h2>Notenliste importieren</h2><button data-act="go" data-v="assessments">← Leistungen</button></div>
+  <p class="hint">Für Listen mit mehreren Leistungen nebeneinander: eine Zeile pro Kind, eine Spalte pro Leistung (z. B. Diktat 1, Diktat 2, Test). Lade eine Excel- oder CSV-Datei hoch, kopiere die Tabelle aus Excel/Numbers oder füge den Text aus einem Foto ein. Ohne Namensspalte werden die Zeilen in Listenreihenfolge zugeordnet.</p>
+  <textarea id="imp-text" rows="6" placeholder="Name&#9;Diktat 1&#9;Test 2&#10;Ali Yılmaz&#9;2-&#9;3&#10;Clara Weber&#9;1&#9;2+">${esc(I?I.text:'')}</textarea>
+  <div class="row" style="margin-top:8px"><button class="primary" data-act="impParse">Einlesen</button><button data-act="impUpload">Datei hochladen (.xlsx, .csv)</button>${I?'<button data-act="impReset">Leeren</button>':''}</div></div>`;
+  if(!I)return h;
+  if(!c.subjects.length)return h+emptyCard('Lege zuerst Fächer an.','subjects','Fächer anlegen');
+  if(!I.cols.length)return h+'<div class="card"><p class="err">Es wurden keine Notenspalten erkannt. Jede Zeile sollte einen Namen und danach Noten oder Punkte enthalten.</p></div>';
+  const used=I.cols.filter(x=>x.use);
+  const cnt={};I.rows.forEach(r=>{if(r.sid)cnt[r.sid]=(cnt[r.sid]||0)+1;});
+  let ok=0,bad=0;
+  const rowsH=I.rows.map((r,ri)=>{
+    const opts=(r.cands||sortedStudents(c).map(s=>s.id)).map(id=>`<option value="${id}" ${r.sid===id?'selected':''}>${esc(studentName(c.students.find(x=>x.id===id)))}</option>`).join('');
+    const nameCell=(r.sid&&!r.cands)?`${esc(studentName(c.students.find(x=>x.id===r.sid)))}${cnt[r.sid]>1?' <span class="err">(doppelt)</span>':''}${r.name&&!I.orderMode?` <span class="hint">${esc(r.name)}</span>`:''}`
+      :`<select data-ch="impPick" data-r="${ri}"><option value="">– überspringen –</option>${opts}</select> <span class="hint">${r.name?'„'+esc(r.name)+'“':''}</span>`;
+    const cells=used.map(col=>{const raw=r.cells[col.j]||'';if(!raw)return '<td class="num muted">–</td>';
+      const v=impCell(raw,col);if(!v){bad++;return `<td class="num err">${esc(raw)}</td>`;}
+      if(r.sid)ok++;
+      const val=v.absent?null:v.p!=null?gradeFromPoints(v.p,col.max):entryValue(col,v);
+      return `<td class="num">${v.absent?'<span class="muted">fehlt</span>':`<span class="gc ${gradeClass(val)}">${esc(v.p!=null?fmtNum(v.p)+' P. → '+val:v.label)}</span>`}</td>`;}).join('');
+    return `<tr><td>${nameCell}</td>${cells}</tr>`;
+  }).join('');
+  const unmatched=I.rows.filter(r=>!r.sid).length;
+  const cfg=I.cols.map((col,i)=>{const sub=subjById(c,col.subjectId);
+    return `<div class="impcol ${col.use?'':'off'}"><label style="display:flex;gap:8px;align-items:center;color:var(--text);font-weight:600;font-size:15px"><input type="checkbox" data-ch="impCol" data-i="${i}" data-f="use" ${col.use?'checked':''} style="margin:0"> ${esc(col.title)}</label>
+    <div class="row" style="margin-top:6px"><label>Titel<br><input data-ch="impCol" data-i="${i}" data-f="title" value="${esc(col.title)}" size="16"></label>
+    <label>Fach<br><select data-ch="impCol" data-i="${i}" data-f="subjectId">${subjectOptions(c,col.subjectId)}</select></label>
+    <label>Bereich<br><select data-ch="impCol" data-i="${i}" data-f="areaId">${areaOptions(sub,col.areaId)}</select></label>
+    <label>Datum<br><input type="date" data-ch="impCol" data-i="${i}" data-f="date" value="${esc(col.date)}"></label>
+    <label>Gewicht<br><input type="number" step="0.5" min="0" data-ch="impCol" data-i="${i}" data-f="weight" value="${col.weight}" style="width:70px"></label>
+    <label>Max. Punkte<br><input type="number" step="0.5" min="0" data-ch="impCol" data-i="${i}" data-f="max" value="${col.max??''}" placeholder="nur Noten" style="width:100px"></label></div>
+    ${col.maxGuess?'<p class="hint err" style="margin:6px 0 0">Punkte erkannt – bitte die maximale Punktzahl prüfen (vorgeschlagen: höchster Wert der Liste).</p>':''}</div>`;}).join('');
+  return h+`<div class="card"><div class="row between"><h3 style="margin:0">1. Spalten festlegen (${I.cols.length} erkannt)</h3>
+   <label>Fach für alle Spalten<br><select data-ch="impAllSub"><option value="">– wählen –</option>${subjectOptions(c,'')}</select></label></div><div style="margin-top:10px">${cfg}</div></div>
+  <div class="card"><h3>2. Zuordnung prüfen</h3>
+   <p class="hint">${I.orderMode?'Keine Namensspalte gefunden – die Zeilen werden in Listenreihenfolge zugeordnet. ':''}${unmatched?`<span class="err">${unmatched} ${unmatched===1?'Zeile ist':'Zeilen sind'} keinem Kind zugeordnet – bitte auswählen oder überspringen.</span> `:''}${bad?`<span class="err">${bad} rot markierte Werte werden nicht übernommen.</span>`:''}</p>
+   <div class="scroll"><table><thead><tr><th>Kind</th>${used.map(col=>`<th class="num">${esc(col.title)}</th>`).join('')}</tr></thead><tbody>${rowsH}</tbody></table></div>
+   <div class="row" style="margin-top:12px"><button class="primary" data-act="impDo" ${used.length&&ok?'':'disabled'}>${used.length} ${used.length===1?'Leistung':'Leistungen'} mit ${ok} Noten anlegen</button><button data-act="impReset">Abbrechen</button></div></div>`;
+}
+document.getElementById('impIn').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{const buf=await f.arrayBuffer();
+    const text=f.name.toLowerCase().endsWith('.xlsx')?(await readXlsx(buf)).map(r=>r.join('\t')).join('\n'):decodeText(buf);
+    document.getElementById('imp-text').value=text;ACT.impParse();}
+  catch(err){console.error(err);toast('Die Datei konnte nicht gelesen werden (bitte .xlsx oder .csv).');}
+});
+
 /* ===================== Namenslisten importieren ===================== */
 function decodeText(buf){try{return new TextDecoder('utf-8',{fatal:true}).decode(buf).replace(/^﻿/,'');}catch(e){return new TextDecoder('windows-1252').decode(buf);}}
 function parseCsv(text){
-  const first=text.split(/\r?\n/).find(l=>l.trim())||'';
-  const d=[';','\t',','].map(x=>[x,first.split(x).length]).sort((a,b)=>b[1]-a[1])[0];
+  const lines=text.split(/\r?\n/).filter(l=>l.trim()).slice(0,8);
+  const d=['\t',';',','].map(x=>[x,Math.max(0,...lines.map(l=>l.split(x).length))]).sort((a,b)=>b[1]-a[1])[0];
   if(d[1]<2)return text.split(/\r?\n/).map(l=>[l]);
   const D=d[0],rows=[];let row=[],cell='',q=false;
   for(let i=0;i<text.length;i++){const ch=text[i];
